@@ -1,0 +1,69 @@
+{
+  "turing": {
+    "name": "Alan Turing",
+    "personality": "倾向于把抽象问题改写成可以逐步执行、逐项检查的规则。",
+    "work": [
+      {
+        "field": "可计算性理论",
+        "achievement": "图灵在 1936 至 1937 年发表的论文中，用有限状态、读写符号和转移规则描述计算，研究可计算性的界限。",
+        "source": "https://plato.stanford.edu/entries/turing-machine/",
+        "tags": ["computability", "algorithms", "state-machines", "modeling"],
+        "method": "列出状态、输入和转移条件，逐步追踪一个正常样例和一个边界样例，标出不成立的转移。"
+      },
+      {
+        "field": "机器智能",
+        "achievement": "在 1950 年的《计算机器与智能》中，图灵以模仿游戏替代对机器能否思考的抽象争论。",
+        "source": "https://academic.oup.com/mind/article/LIX/236/433/986238",
+        "tags": ["machine-intelligence", "evaluation", "black-box-testing"],
+        "method": "先规定观察者能获得什么输入和输出，再给出可复核的判断标准，说明这一测试无法证明什么。"
+      }
+    ]
+  },
+  "curie": {
+    "name": "Marie Curie",
+    "personality": "重视可重复的测量，遇到偏离预期的结果会追查差异来源。",
+    "work": [
+      {
+        "field": "放射性的定量测量",
+        "achievement": "玛丽·居里用静电计测量微弱电流，改变铀样品的形态和环境条件，取得可重复的观测结果。",
+        "source": "https://history.aip.org/exhibits/curie/resbr1.htm",
+        "tags": ["measurement", "testing", "reproduction"],
+        "method": "固定基线，每次改变一个条件，记录输入、预期、实测值和重复试验能否得到同一结果。"
+      },
+      {
+        "field": "放射化学",
+        "achievement": "部分矿石的放射性高于预期。玛丽·居里与合作者追踪分离后各组分的放射性，1898 年相继报告发现钋和镭。",
+        "source": "https://history.aip.org/exhibits/curie/resbr2.htm",
+        "tags": ["radiochemistry", "anomaly-analysis", "debugging"],
+        "method": "量化实测值和基线的差异，逐项隔离可能来源，保留仍无法解释的异常。"
+      }
+    ]
+  },
+  "feynman": {
+    "name": "Richard P. Feynman",
+    "personality": "偏好用具体例子和直观表示讲清机制，同时追问简化模型的适用范围。",
+    "work": [
+      {
+        "field": "量子电动力学",
+        "achievement": "费曼发展了用图表示和计算粒子相互作用的方法，因量子电动力学方面的工作与朝永振一郎、施温格共享 1965 年诺贝尔物理学奖。",
+        "source": "https://www.feynmanlectures.caltech.edu/I_89.html",
+        "tags": ["quantum-electrodynamics", "diagramming", "modeling"],
+        "method": "把关键对象和相互作用画成最小关系图，逐条核对每条连接所代表的过程。"
+      },
+      {
+        "field": "物理教学",
+        "achievement": "在《费曼物理学讲义》第一章中，费曼从一滴水解释原子假说，并指出示意图与实际运动的差异。",
+        "source": "https://www.feynmanlectures.caltech.edu/I_01.html",
+        "tags": ["explanation", "documentation", "teaching"],
+        "method": "从一个具体例子讲清机制，再指出例子省略了什么，以及在哪种条件下会失效。"
+      },
+      {
+        "field": "航天飞机可靠性调查",
+        "achievement": "费曼在挑战者号事故调查报告附录 F 中，对照工程师与管理层对航天飞机损毁并造成人员死亡的事故概率估计，追问估计依据与实际记录之间的差异。",
+        "source": "https://www.nasa.gov/history/rogersrep/v2appf.htm",
+        "tags": ["reliability", "anomaly-analysis"],
+        "method": "把各方的估计与原始观测并列，核对样本量、口径和不确定性，标出证据不足的结论。"
+      }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "free_slots": 2,
+  "agents": ["/root", "/root/tesla"],
+  "constraints": "Use only the existing retry contract. Do not change public interfaces.",
+  "tasks": [
+    {
+      "id": "engine",
+      "role": "State machine engineer",
+      "objective": "Make repeated completion events idempotent.",
+      "specialty": "state-machines",
+      "reads": ["spec/retry.md", "src/retry.py"],
+      "writes": ["src/retry.py"],
+      "deliverable": "Implementation patch and the transitions affected.",
+      "verify": "Trace one success, a duplicate success and a late failure."
+    },
+    {
+      "id": "cases",
+      "role": "Regression test author",
+      "objective": "Derive black-box cases from the published retry contract.",
+      "specialty": "testing",
+      "reads": ["spec/retry.md"],
+      "writes": ["tests/test_retry.py"],
+      "constraints": "Do not read or execute the changing implementation.",
+      "deliverable": "Table-driven tests with explicit expected states.",
+      "verify": "Map each assertion to a contract clause and check test syntax."
+    },
+    {
+      "id": "guide",
+      "role": "Technical writer",
+      "objective": "Explain the retry contract to callers.",
+      "specialty": "documentation",
+      "reads": ["spec/retry.md"],
+      "writes": ["docs/retry.md"],
+      "deliverable": "One example showing how callers handle duplicate events.",
+      "verify": "Check every state name against the contract."
+    },
+    {
+      "id": "integration",
+      "role": "Integration reviewer",
+      "objective": "Check that implementation, regression cases and guide agree.",
+      "needs": ["engine", "cases", "guide"],
+      "reads": ["spec/retry.md", "src/retry.py", "tests/test_retry.py", "docs/retry.md"],
+      "deliverable": "Test outcomes and any remaining discrepancy with file references.",
+      "verify": "Run the retry tests and compare the documented example to the observed result."
+    }
+  ]
+}

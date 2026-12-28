@@ -42,7 +42,10 @@ def inspect_features(output: str) -> dict[str, bool]:
 
 def check_package(root: Path) -> bool:
     missing = False
-    for relative in ("SKILL.md", "agents/openai.yaml", "scripts/pick_names.py", "README.md"):
+    for relative in (
+        "SKILL.md", "agents/openai.yaml", "scripts/pick_names.py", "scripts/plan_dispatch.py",
+        "references/scientists.json", "README.md",
+    ):
         exists = (root / relative).is_file()
         print(f"{'OK' if exists else 'MISSING'}: {relative}")
         missing |= not exists
@@ -60,6 +63,11 @@ def check_package(root: Path) -> bool:
     ):
         raise CheckError("name helper returned an invalid pool")
     print(f"OK: Python {sys.version.split()[0]}, name helper ({len(names)} unique names)")
+    try:
+        profiles = helper["load_profiles"]()
+    except ValueError:
+        raise CheckError("invalid scientist profiles in references/scientists.json") from None
+    print(f"OK: {len(profiles)} scientist profiles, unprofiled names remain available")
     return True
 
 
@@ -168,7 +176,7 @@ def retry_with_newer_python(arguments: Sequence[str]) -> int:
                 check=False, timeout=75,
             ).returncode
     print("MISSING: run this checker with Python 3.11+ for TOML support. See README.md.")
-    print("The name helper itself supports Python 3.10+.")
+    print("Planning and name selection support Python 3.10+.")
     return 1
 
 

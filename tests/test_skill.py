@@ -106,7 +106,7 @@ class NameTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             install = Path(directory) / "new user" / "dispatch-scientist-subagents"
             install.mkdir(parents=True)
-            for relative in ("SKILL.md", "agents", "scripts", "README.md"):
+            for relative in ("SKILL.md", "agents", "scripts", "references", "README.md"):
                 source = ROOT / relative
                 if source.is_dir():
                     shutil.copytree(source, install / relative, ignore=shutil.ignore_patterns("__pycache__"))
@@ -341,20 +341,35 @@ class EnvironmentTests(unittest.TestCase):
         self.assertIn("codex-cli 0.180.0-alpha.5.1", output)
         self.assertNotIn("confidential", output)
 
-    def test_missing_name_helper_returns_one_without_import(self):
+    def test_incomplete_or_invalid_planning_package(self):
         with tempfile.TemporaryDirectory() as directory:
             install = Path(directory) / "skill with spaces"
-            for relative in ("SKILL.md", "README.md", "agents/openai.yaml", "scripts/check_environment.py"):
+            required = ("scripts/pick_names.py", "scripts/plan_dispatch.py", "references/scientists.json")
+            for relative in ("SKILL.md", "README.md", "agents/openai.yaml", "scripts/check_environment.py", *required):
                 (install / relative).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / relative, install / relative)
-            result = subprocess.run(
-                [sys.executable, "-I", str(install / "scripts/check_environment.py")],
-                cwd=directory, env=dict(os.environ, CODEX_HOME=directory, PATH=""),
-                check=False, text=True, capture_output=True,
-            )
-            self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertIn("MISSING: scripts/pick_names.py", result.stdout)
-            self.assertEqual(result.stderr, "")
+
+            def inspect():
+                return subprocess.run(
+                    [sys.executable, "-I", str(install / "scripts/check_environment.py")],
+                    cwd=directory, env=dict(os.environ, CODEX_HOME=directory, PATH=""),
+                    check=False, text=True, capture_output=True,
+                )
+
+            for missing in required:
+                with self.subTest(missing=missing):
+                    (install / missing).unlink()
+                    result = inspect()
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(f"MISSING: {missing}", result.stdout)
+                    self.assertEqual(result.stderr, "")
+                    shutil.copy2(ROOT / missing, install / missing)
+            (install / "references/scientists.json").write_text('{"curie": "confidential"}', encoding="utf-8")
+            result = inspect()
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("references/scientists.json", result.stderr)
+            self.assertNotIn("confidential", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":
