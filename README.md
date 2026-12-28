@@ -1,16 +1,15 @@
 # Scientist Subagents
 
-给 Codex 子代理分配随机科学家代号：例如 `curie`、`newton`、`feynman`。代号通过原生 `spawn_agent.task_name` 设置，专业职责写在任务消息里。主代理负责拆分独立任务、等待结果和汇总验证。
+给 Codex 子代理随机分配 `curie`、`newton`、`feynman` 等科学家代号。脚本用 `secrets.SystemRandom().sample()` 抽样，代号与专业领域无关。主代理把代号填入原生 `spawn_agent.task_name`，把职责写入 `message`，最后核验并汇总结果。
 
-这是一个本地 Codex skill，采用 MIT 许可证。仅在明确调用 `$dispatch-scientist-subagents` 时启用，不会让所有聊天自动并行执行。
+这是一个采用 MIT 许可证的本地 Codex skill。根据[官方子代理说明](https://learn.chatgpt.com/docs/agent-configuration/subagents)，本地 Codex 默认支持子代理，用户直接要求或适用的项目、技能指令可以触发派发。**本技能仅在用户明确调用 `$dispatch-scientist-subagents` 时启用。**
 
 ## 1. 环境要求与兼容范围
 
-- 已安装并登录可正常使用的 Codex；Python **3.11+**（环境检查使用标准库 TOML 解析；名称脚本本身兼容 3.10+）；安装方式使用 Git。
-- 当前会话必须暴露带 **`task_name`** 参数的 `spawn_agent`，以及列出、等待、发送消息和中断子代理的原生工具。
-- 本地检查基线：**Codex CLI 0.163.0 / Windows / Python 3.13**，该 CLI 提供 `multi_agent` 和 `multi_agent_v2` 开关。其他版本需要运行下面的环境检查，不承诺旧版兼容。
-- skill 只能使用宿主提供的工具，不能自行增加子代理能力。旧版接口若只有 `agent_type` / `fork_context` 而没有 `task_name`，不符合本 skill 的命名要求。
-- 不需要额外的 MCP 服务、独立 API key、Python 第三方包或每位科学家的 agent 配置文件；沿用 Codex 当前登录、模型和权限。
+- 已安装并登录 Codex。名称脚本需要 Python **3.10+**，只读环境检查器需要 Python **3.11+** 的标准库 TOML 解析器。
+- 当前会话必须提供支持 **`task_name` 和 `message`** 的 `spawn_agent`，并能通过原生工具列出子代理、交换消息、等待结果和中断或停止任务。
+- `multi_agent` 和 `multi_agent_v2` 仅用于诊断 CLI 版本差异。开关关闭、已弃用或未列出时，仍需检查当前会话的原生工具。
+- 沿用 Codex 当前登录、权限和子代理默认设置。无需额外的 MCP 服务、独立 API key、Python 第三方包或每位科学家的 agent 配置文件。
 
 ## 2. 安装
 
@@ -46,44 +45,61 @@ python3 "$HOME/.agents/skills/dispatch-scientist-subagents/scripts/check_environ
 
 本机安装器实测：`--path . --method git` 的稀疏检出会漏掉子目录，虽然输出安装成功，skill 实际并不完整。请使用上面的完整 `git clone`，或明确指定下载模式；下载失败时不要盲目回退到此 Git 稀疏检出方式。
 
-## 3. 开启相关设置
+## 3. 检查当前会话和本地配置
 
-### Codex CLI
+### Python 与 CLI 路径
 
-本 skill 的命名能力需要 V2 工具接口。对提供这些 feature 的版本，运行：
+默认在 `PATH` 查找 Codex CLI。找不到时可以用 `--codex-bin` 指定可执行文件，路径含空格时加引号。显式路径无效时，检查器会报告检查不完整，避免误用另一份 CLI。
+
+macOS 上，若启动检查器的 Python 低于 3.11，检查器会尝试使用 `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3`。若该解释器不存在，请自行指定 Python 3.11+。下面是本机 ChatGPT 桌面版的示例，安装位置可能随版本变化。
 
 ```sh
-codex features enable multi_agent
-codex features enable multi_agent_v2
+python3 "$HOME/.agents/skills/dispatch-scientist-subagents/scripts/check_environment.py" \
+  --codex-bin "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 ```
 
-然后重新启动 Codex，并新建会话。可先用 `codex features list` 确认两项均为 `true`。如果提示未知 feature，请升级 Codex，并再次检查，不能通过改任务提示词补出缺失的工具参数。
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 本地静态检查通过。开关关闭或未列出只显示 `WARN`，仍需核对会话能力。 |
+| `1` | 明确缺少必要文件或解释器，配置禁用了子代理或本技能，或并发上限只有一个。 |
+| `2` | 检查未完成。找不到 CLI 时显示 `INCOMPLETE`，配置类型错误、命令失败或超时会显示 `ERROR`。 |
 
-### Codex 桌面客户端
+检查器只执行 CLI 的 `--version` 和 `features list`，不会创建子代理、修改用户配置或提交模型任务。
 
-在客户端设置中打开 Codex 的 `config.toml`（通常为 `~/.codex/config.toml`，自定义 `CODEX_HOME` 时以该目录为准），将下面键合并到**已有**同名表中。不同版本的设置入口名称可能不同；也可以直接用文本编辑器打开此文件。
+### 确认当前会话能否命名
+
+在准备使用 skill 的会话里，可以先发送以下只读请求。
+
+```text
+请只检查当前会话暴露的原生工具定义，不创建子代理、不修改配置。
+确认 spawn_agent 是否接受 task_name 和 message，能否列出子代理、交换消息、
+等待结果和中断或停止任务。
+如果缺少任何一项，请明确指出。
+```
+
+实际派发以当前会话的工具定义为准。即使 `multi_agent_v2` 关闭，只要工具、参数和可用名额齐全就可以派发，无需为消除警告而改配置。即使两个开关都开启，缺少 `task_name` 或其他必要能力也必须停止并报告。
+
+Codex CLI 0.180.0 的[工具定义](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/tools/handlers/multi_agents_spec.rs#L155-L182)和[工具注册逻辑](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/tools/spec_plan.rs#L1843-L1878)允许不同的结果回传方式。主代理应按当前工具说明收取最终回复或指定原生回报渠道。收到 `wait_agent` 通知时，仍需确认每个子代理的实际结果。
+
+### 本地配置排查
+
+检查器直接读取 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`），无法还原所有项目、组织和会话级覆盖。若检查报告子代理已禁用或并发上限不足，可核对已有的 `[agents]` 表。以下为示例，无需为正常工作的会话新增配置。
 
 ```toml
-[features]
-multi_agent = true
-multi_agent_v2 = true
-
 [agents]
 enabled = true
 max_concurrent_threads_per_session = 3
 ```
 
-不要重复创建已有的 `[features]` 或 `[agents]` 表。`max_concurrent_threads_per_session` 是子代理数量上限，不含主代理；3 是示例，可按任务和账户限制调整。若已有 `[agents] enabled = false`，需要改为 `true`。CLI 的 `features enable` 只修改对应开关键，不会替你修改此项。
+根据[官方配置参考](https://learn.chatgpt.com/docs/config-file/config-reference)，`max_concurrent_threads_per_session` 限制同时打开的子代理数量，不含主代理。检查器也识别旧名 `max_threads`。未配置时由宿主决定上限。两个子代理并行需要至少两个可用名额。
 
-重启客户端并开启新聊天，让客户端重新加载配置。若技能列表中禁用了该 skill，请启用它；输入 `$` / 打开技能选择器，选择 **Scientist Subagents**。检查脚本读到的是本地 CLI 和配置，它不能证明另一个版本的桌面客户端已经加载相同工具。
+若同一份配置显式禁用 `agents.enabled` 又启用 `features.multi_agent_v2`，检查器会提示冲突。[Codex CLI 0.180.0 的配置逻辑](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/mod.rs#L1905-L1940)允许后者覆盖前者。此时请以当前会话为准。
 
-当前官方文档说明子代理默认启用，并给出 `[agents]` 设置；但“可以使用子代理”和“可以指定 `task_name`”是两个检查项。`multi_agent_v2` 是本机 CLI 核实存在的版本相关开关，未来版本可能调整。参见[官方子代理说明](https://learn.chatgpt.com/docs/agent-configuration/subagents)。
+若报告本技能被禁用，请检查 `[[skills.config]]`。每条规则用 `name = "dispatch-scientist-subagents"` 匹配同名技能，或用 `path` 指向这份安装的 `SKILL.md` 绝对路径。**最后一条匹配规则生效**。同时指定两种选择器或未指定有效选择器时，检查器提示并忽略该条。手动更改配置后请重启客户端并开启新会话。
 
 ## 4. 使用与验收
 
-先执行环境检查；退出码 `0` 表示本地静态检查通过，`1` 表示有缺失项，`2` 表示运行或配置错误。检查只读，不修改配置、不创建代理，也不向外部服务提交任务。
-
-随后在**新会话**明确发送：
+确认当前会话具备必要工具后，明确发送以下请求。此步骤会实际派发并消耗模型用量。
 
 ```text
 $dispatch-scientist-subagents
@@ -91,13 +107,14 @@ $dispatch-scientist-subagents
 每个子代理只报告发现，不修改文件。等待两个结果，再汇总。
 ```
 
-验收时确认：
+分开检查派发、结果和界面显示。
 
 1. 主代理确实调用原生工具创建了两个子代理。
 2. `task_name` 使用脚本返回的不同小写科学家代号，职责在 `message` 中。
-3. 支持的客户端活动视图显示对应代号，主代理等待两个结果后汇总。
+3. 主代理收齐并核验两个结果后再汇总。
+4. 在桌面版活动视图或 CLI 的 `/subagents` 中单独核对显示。客户端可能显示昵称或标题，不能仅凭原生任务名推断侧边栏文字。
 
-只在回复里写出科学家名字不算通过。若只需要单条依赖链，skill 应说明不适合并行；若缺少工具，应报告缺失能力而不是伪装派发。子代理会消耗额外的模型用量，并继承当前会话的权限。
+只在回复里写出科学家名字不算通过。若任务只有一条依赖链，skill 应说明不适合并行。子代理继承当前会话的沙箱与审批设置，消息里的只读要求不会创建独立的只读沙箱。
 
 ## 5. 常见问题
 
@@ -105,19 +122,21 @@ $dispatch-scientist-subagents
 | --- | --- |
 | 找不到 skill | 确认安装文件夹内直接包含 `SKILL.md`，检查客户端实际发现路径、技能是否禁用，重启后新建会话。 |
 | 默认没有自动触发 | 设计如此：`agents/openai.yaml` 中 `allow_implicit_invocation: false`，请显式调用。 |
-| 有子代理却不能命名 | 检查当前 `spawn_agent` 是否有 `task_name`；启用受支持的 V2 接口并新建会话。 |
+| 有子代理却不能命名 | 按第 3 节检查当前 `spawn_agent` 是否有 `task_name`。缺少时停止派发，换用支持该参数的客户端或会话。 |
 | Python 找不到 | 安装 Python 3.11+；Windows 可用 `py -3`，macOS/Linux 常用 `python3`。 |
 | 名称生成失败 | 单次最多可使用 23 个名称；后续波次用重复的 `--exclude NAME` 排除已用代号。名额耗尽时应停止并报告。 |
 | 并发不足 | 减少并行数量或分波次执行，遵守宿主真实并发限制。 |
 
 ## 开发验证
 
+在仓库根目录用 Python 3.11+ 运行完整测试。低版本解释器会跳过环境检查测试。若 macOS 的默认 Python 版本过低，可将下面的 `python` 替换为第 3 节中的内置解释器路径。
+
 ```sh
 python -m unittest discover -s tests -v
 ```
 
-测试包含名称唯一性、排除、错误输入、命令行 JSON 输出，以及复制到带空格路径后的运行检查。GitHub Actions 在 Windows、macOS、Linux 上运行 Python 3.11 和 3.13 测试；CI 不启动付费 Codex 会话，不能代替第 4 节的真实工具与界面验收。
+测试覆盖显式调用策略、随机抽样与候选池、跨波次排除、名称耗尽、路径与配置匹配、CLI 诊断和错误脱敏。GitHub Actions 配置了 Windows、macOS、Linux 上的 Python 3.11 和 3.13 测试。CI 不启动模型会话，第 4 节需单独验收。
 
 仓库根目录就是 skill 根目录；`agents/openai.yaml` 是技能显示元数据，不是 `[agents]` 配置，也不能注册原生工具。
 
-发布检查（2026-10-22）：13 项本地测试及 skill 结构校验通过；将包复制到全新、带空格的项目路径后，Codex CLI 0.163.0 的原生 `skills/list` 成功发现该 skill，读取显示名且状态为启用；隔离配置中打开两个 feature 后，环境检查通过。已从公开仓库使用内置安装器下载模式重新安装，名称脚本运行通过；GitHub Actions 六组平台 / Python 版本组合通过。本次未启动模型执行完整双代理任务，也未对各平台桌面界面进行验收。
+兼容性复核（2026-12-28，macOS 26.6，Apple Silicon）覆盖 Codex CLI 0.180.0 和桌面内置 0.180.0-alpha.5.1。两者在 `multi_agent_v2` 关闭时均通过静态检查。用临时用户目录对照原生 `skills/list`，两版各 18 组配置的启用状态均与检查器一致。本次未运行双代理模型任务或验收侧边栏。

@@ -7,13 +7,13 @@ description: Use when the user explicitly invokes $dispatch-scientist-subagents 
 
 ## Core rule
 
-Give every spawned subagent a random scientist codename as its actual `task_name`. Put professional responsibilities in `message`, never in `task_name`, so supported Codex clients show names such as `newton`, `curie`, and `feynman` instead of work-summary titles.
+Run this workflow only when the user explicitly invokes `$dispatch-scientist-subagents`. Give each subagent a random scientist codename as its actual `task_name`. Put professional responsibilities in `message`. Never select a scientist based on the assignment.
 
 ## Compatibility preflight
 
-Use the native collaboration tools exposed by the current session. They must include `spawn_agent` with a `task_name` argument and agent listing, messaging, waiting, and interruption tools. Tool namespaces can differ between clients; use the names and schemas actually provided. A legacy `spawn_agent` without `task_name` cannot meet this skill's naming contract.
+Inspect the current session's native tool schemas before dispatch. Require `spawn_agent` with both `task_name` and `message`, plus native ways to list agents, exchange messages, wait for results, and interrupt or stop work. Use the exposed namespaces and delivery rules. CLI feature flags and static checks cannot establish these capabilities.
 
-If the required tools are absent, explain the missing capability and point the user to this package's [installation and settings guide](README.md). Do not simulate subagents or substitute ordinary chats. Do not edit user configuration automatically. A Python 3.10+ interpreter is required for the name helper; resolve `python`, `python3`, or Windows `py -3` before running it.
+If a required tool or argument is missing, stop before spawning, explain the missing capability and point the user to the [installation and settings guide](README.md). Do not simulate subagents, substitute ordinary chats or edit user configuration automatically. Locate Python 3.10+ for the name helper. See the guide if the system Python is older.
 
 ## Workflow
 
@@ -21,8 +21,14 @@ If the required tools are absent, explain the missing capability and point the u
 2. Call `list_agents` and respect the session's available concurrency. Call collaboration tools directly, never through shell commands or `functions.exec`.
 3. Define each assignment's professional role, objective, scope, constraints, deliverable, verification, and file ownership. Use read-only work or sequential waves when writes would overlap.
 4. Resolve this skill's directory from the loaded `SKILL.md` path, not from the user's working directory. Run the bundled `scripts/pick_names.py --count N` using the available Python interpreter and a quoted absolute script path. Parse its stdout as a JSON array. For later waves, pass each reserved name with a repeated `--exclude NAME` argument. Stop and report the error if selection fails.
-5. Call `spawn_agent` once per assignment. Set `task_name` to exactly one returned lowercase codename. Put all work details in `message`.
-6. Refer to agents by codename in updates and follow-ups. Wait for required results, reconcile conflicts, and independently verify material conclusions before reporting completion.
+5. Call `spawn_agent` once per assignment. Set `task_name` to exactly one returned lowercase codename. Put all work details in `message`. Keep the host defaults for history, model and reasoning unless explicitly instructed otherwise. Retain the returned canonical task path for follow-ups.
+6. Refer to agents by codename in updates. Collect each required result, reconcile conflicts, and independently verify material conclusions before reporting completion.
+
+## Result delivery
+
+- If the host forwards final answers, collect them directly. If workers must report explicitly, include the parent target and reporting tool in each assignment. For a native channel, subscribe before spawning and specify where workers must post and whom to notify before stopping.
+- A `wait_agent` wake-up can signal a message, timeout or user input. Check the actual reports and status before counting work as complete.
+- When `send_message` only queues messages, use `followup_task` to start another turn on an idle agent if available. Follow the exposed tool description when messages themselves resume workers.
 
 ## Assignment message
 
@@ -39,9 +45,9 @@ Verification: list the checks the agent must perform
 
 ## Sidebar naming contract
 
-- Use `task_name: "newton"`; never use `task_name: "backend_review"` or another semantic title.
+- A sampled `newton` becomes `task_name: "newton"`. Never substitute a role such as `backend_review`.
 - Keep names unique within the invocation and stable for the agent's lifetime.
-- The UI may capitalize a name, but the tool value must remain lowercase ASCII.
+- A client may display a separate nickname or title. Verify the native task name separately from any UI claim.
 - Discourage nested fan-out. Allow it only when explicitly required, an unused codename exists, and concurrency and file ownership remain safe.
 
 ## Failure rules
