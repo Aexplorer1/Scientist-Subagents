@@ -1,6 +1,17 @@
 # Scientist Subagents
 
-把任务拆成可独立验收的工作，按依赖、文件归属和可用并发名额分批派发。**优先匹配科学家的专长，同等匹配随机抽取。** 主代理把科学家代号填入原生 `spawn_agent.task_name`，把职责写入 `message`，最后核验并汇总结果。
+把科学家的研究方法用在 Codex 子代理分工里。23 个代号对应 27 种有史料依据的核验方法。主代理可以拆分独立的交付物，也可以让不同代理检验同一个判断。每一种方法都会给出**要问的问题、应交回的证据，以及可能推翻结论的反例**。
+
+例如，收到 3 个事件，账本也有 3 笔入账，能否确认每个事件都入账一次？在本仓库里可以直接试用下面的只读请求。
+
+```text
+$dispatch-scientist-subagents
+使用 references/example-investigation.json 中的命题和样例口径，
+让三个只读代理分别逐事件对账、追踪重试状态、核对观测盲区。
+只读 references/example-events.csv。主代理复核原始记录，指出能证明和不能证明的结论。
+```
+
+[样例数据](references/example-events.csv)是虚构的。实际派发会消耗模型用量。只想预览任务分配时，运行 `python3 -B scripts/plan_dispatch.py references/example-investigation.json`。
 
 这是一个采用 MIT 许可证的本地 Codex skill。根据[官方子代理说明](https://learn.chatgpt.com/docs/agent-configuration/subagents)，本地 Codex 默认支持子代理，用户直接要求或适用的项目、技能指令可以触发派发。**本技能仅在用户明确调用 `$dispatch-scientist-subagents` 时启用。**
 
@@ -144,11 +155,12 @@ python3 -B scripts/plan_dispatch.py references/example-plan.json
 
 | 输入 | 含义 |
 | --- | --- |
-| `free_slots`、`agents` | 宿主当前剩余的子代理名额，以及 `list_agents` 返回的代理条目或任务路径列表。已占名额只扣一次。 |
+| `free_slots`、`agents` | 前者是当前剩余的子代理名额。后者合并 `list_agents` 的路径与本线程已知的历史路径。历史路径用于排除重名，不额外扣减空位。 |
 | `tasks` | 完整任务列表。每项写明 `id`、`role`、`objective`、`reads`、`deliverable`、`verify`。无文件输入时用 `reads: []` 加文字 `scope`。 |
 | `writes`、`needs`、`specialty` | 任务可选字段，分别表示独占写入范围、依赖任务 ID 列表和一个最匹配的专长标签。省略 `writes` 默认只读。 |
 | `constraints` | 可写在全局或单个任务中。按会话要求写明限制和结果回传方式。 |
 | `running`、`failed`、`verified` | 前两项把任务 ID 映射到代理路径。最后一项保存主代理核验过的交付摘要，派发消息只列出直接依赖的摘要。宿主仍可能传入其他会话上下文。 |
+| `unsent` | 仅列出本轮已规划但确定从未调用原生工具的任务 ID，重新规划时传一次。已经尝试、状态不明、已知占用的名称一律保留。 |
 | `reserved` | 首轮可省略。后续原样传回上次输出的完整对象。每个代号对应一项尚未核验的任务 ID 或 `null`。两者都不会再被抽中。 |
 
 同一路径可以并发读取。涉及写入时，文件、目录及其子路径会互相排斥。路径按工作区相对位置比较，统一大小写与分隔符，不展开通配符。符号链接、数据库、端口等共享资源由主代理识别并串行安排。
@@ -158,22 +170,70 @@ python3 -B scripts/plan_dispatch.py references/example-plan.json
 - `dispatch` 时，主代理只把每项 `assignments[].spawn_agent` 传给原生工具。调用成功后记录实际任务路径。`deferred` 会标注等待依赖、文件占用、名额不足或失败。
 - 代理结束后从 `running` 移除，保留 `reserved`。尚未核验的任务会出现在 `awaiting_review`，不会再次派发，也不会解锁下游。即使仍可派发其他任务，主代理也要检查这份待验清单。
 - `primary` 由主代理完成指定任务。`review` 核验结果或确认派发状态。`wait` 等待任务或可用名额变化。`blocked` 先处理失败。`complete` 表示各任务已核验，仍需完成整体检查。
-- 确认代理已停止或未能启动后才标记 `failed`。这会释放读占用，保留可能残留改动的写入范围。同一代理补做时沿用原身份。若需替换，先用含失败记录的快照规划一次。检查残留改动后，把新返回的 `reserved` 原样保留，从 `failed` 移除待重试项再规划。
+- 遇到重名或派发被拒，停止继续使用旧计划，重新核对活动列表。确认代理已停止或请求已明确被拒后才标记 `failed`。这会释放读占用，保留可能残留改动的写入范围。同一代理补做时沿用原身份。若需替换，先用含失败记录的快照规划一次。检查残留改动后，把新返回的 `reserved` 原样保留，从 `failed` 移除待重试项再规划。
 - 输入不完整、循环依赖、代号不足等错误返回退出码 `2`，不输出部分派发结果。脚本不保存状态，每次重新规划都需要最新会话快照。
 
-## 6. 科学家画像
+## 6. 怎样选择科学家和研究方法
 
-首批为 23 个代号中的 3 位建立[有史料依据的画像](references/scientists.json)。其余代号仍可使用，未收录的人物保持中性。每条记录将历史领域、具体成果和来源与现代任务标签、建议方法分开。性格描述是从研究方式中提炼的工作偏好，不代表对本人心理的判断，也不会增加模型权限或能力。
+在 [画像库](references/scientists.json) 中，每位科学家的 `field`、`achievement` 和 `source` 记录历史依据。`personality` 是对研究风格的提炼。`tags`、`method` 和 `check` 表示今天的应用建议。历史出处解释方法的由来，判断当前任务结果仍需真实证据。
 
-| 代号 | 史料依据 | 在任务中的用法 |
+```sh
+python3 -B scripts/plan_dispatch.py --profile newton
+python3 -B scripts/plan_dispatch.py --methods
+python3 -B scripts/plan_dispatch.py --methods event-integrity
+```
+
+第一条查看某位科学家的档案，第二条按核验问题浏览方法 ID，第三条按专题比较具体方法。主代理选择能区分不同解释的最少几项，无需填满空位。
+
+| 需要判断的问题 | 可以组合的研究方法 | 如何对照证据 |
 | --- | --- | --- |
-| `turing` · 艾伦·图灵 | [计算模型与转移规则](https://plato.stanford.edu/entries/turing-machine/)、[模仿游戏](https://academic.oup.com/mind/article/LIX/236/433/986238) | 状态机推演、算法边界、可观察的评价标准 |
-| `curie` · 玛丽·居里 | [重复测量与条件对照](https://history.aip.org/exhibits/curie/resbr1.htm)、[追踪异常并发现钋与镭](https://history.aip.org/exhibits/curie/resbr2.htm) | 复现问题、设计对照试验、隔离异常来源 |
-| `feynman` · 理查德·费曼 | [费曼图](https://www.feynmanlectures.caltech.edu/I_89.html)、[物理讲义](https://www.feynmanlectures.caltech.edu/I_01.html)、[航天飞机可靠性调查](https://www.nasa.gov/history/rogersrep/v2appf.htm) | 画清交互关系、举例说明机制与局限、核查可靠性证据 |
+| 重试后是否每个事件都生效一次 | [牛顿](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/newtons-third-law-action-reaction/)逐键配对、[图灵](https://plato.stanford.edu/entries/turing-machine/)追踪状态、[海森堡](https://history.aip.org/exhibits/heisenberg/breakthrough.html)核对可观测量 | 把接收、状态变化、最终提交分列，防止多一笔和少一笔相互抵消 |
+| 性能改善是否真实 | [伽利略](https://catalogue.museogalileo.it/object/ModelInclinedPlane.html)比较增长规律、[卡文迪许](https://www.nist.gov/how-do-you-measure-it/how-do-you-measure-strength-gravity)估计噪声、[卢瑟福](https://history.aip.org/exhibits/rutherford/sections/alpha-particles-atom.html)检查尾部 | 检查规模改变、测试顺序和少量慢请求能否解释均值变化 |
+| 容量估计是否可信 | [费米](https://www.grc.nasa.gov/www/k-12/Numbers/Math/Mathematical_Thinking/fermis_piano_tuner.htm)估数量级、[麦克斯韦](https://mathshistory.st-andrews.ac.uk/Biographies/Maxwell/)独立推导、[高斯](https://mathshistory.st-andrews.ac.uk/Biographies/Gauss/)留出预测 | 比较独立估计和未用于拟合的时段，找出最敏感的假设 |
+| 跨服务时序为何异常 | [爱因斯坦](https://www.fourmilab.ch/etexts/einstein/specrel/www/)核对时钟、[特斯拉](https://tesla-museum.org/en/qr-en/exhibit-045/)分析相位、[法拉第](https://www.rigb.org/explore-science/explore/collection/michael-faradays-ring-coil-apparatus)观察切换瞬间 | 区分时钟偏移、周期重叠与重复触发 |
+| 改版前后行为是否等价 | [薛定谔](https://mathshistory.st-andrews.ac.uk/Biographies/Schrodinger/)差分重放、[洛伦兹](https://mathshistory.st-andrews.ac.uk/Biographies/Lorentz/)校验坐标变换、[莱布尼茨](https://historyofinformation.com/detail.php?id=395)检查编码 | 找到最早分歧，再确认是否仅源于单位、精度或编码 |
+| 报表数字为什么变了 | [黎曼](https://mathshistory.st-andrews.ac.uk/Biographies/Riemann/)重分区间、[普朗克](https://mathshistory.st-andrews.ac.uk/Biographies/Planck/)检查离散边界、[居里](https://history.aip.org/exhibits/curie/resbr2.htm)隔离差异 | 对照明细、权重、舍入顺序及残余差额 |
+| 失败后能否恢复 | [欧拉](https://scholarlycommons.pacific.edu/euler-works/53/)追查路径、[玻尔](https://plato.stanford.edu/entries/bohr-correspondence/)列出允许转换、[狄拉克](https://home.cern/science/physics/antimatter/)追问缺失的对应过程 | 检查路径可达性、条件能否同时成立、补偿是否生效 |
+| 看似理所当然的规则是否可靠 | [杨振宁](https://www.nist.gov/pml/fall-parity/parity-whats-not-conserved)检验对称性、[费曼](https://www.nasa.gov/history/rogersrep/v2appf.htm)追问风险估计依据 | 对照成对输入和原始观测，分清有意差异与规则例外 |
 
-规划器先确定这一批可并行的任务，再尽量让更多任务匹配专长。比如 `curie` 和 `feynman` 都能承担 `anomaly-analysis`，但同批还有一项只有 `curie` 匹配的 `testing`，就把异常分析让给 `feynman`。同等匹配或无人匹配时，沿用 `secrets.SystemRandom().sample()` 随机抽样。多个同等需求争用一个专家时也随机决定优先顺序。未指定专长的任务使用剩余代号。
+普通 `tasks` 模式先确定可并行的任务，再让尽可能多的任务匹配各自的 `specialty`。在不减少本批匹配数量的前提下，尽量把因名额不足而排队的任务所需的唯一专家留到下一批。其余同等人选随机抽取，同批多个同等需求争用一位专家时也随机决定顺序。未命中时从剩余代号抽取，`basis` 为 `null`，不附加无关的研究风格。专业职责始终写进 `message`，小写代号直接用作 `task_name`。
 
-匹配结果的 `basis` 展示具体史实和来源，未匹配时为 `null`。后续新增画像时，先核对人物身份与原始研究、大学档案或权威科学史资料，再填写 `field`、`achievement`、`source`、`tags` 和 `method`。同一人物的每个标签只指向一条依据。检查器校验结构，史实与来源的对应关系需要人工核对。
+### 一条命题，几种独立检验
+
+使用 [示例快照](references/example-investigation.json) 的 `investigation` 字段代替 `tasks`。填写共同的 `claim`、`reads`、必要的范围说明 `scope`，并在 `checks` 里选择至少两个不同方法 ID。普通专题标签用于查找方法。这里需要具体的 ID，例如 `paired-records` 和 `state-trace`。该模式只能生成只读任务。
+
+只有在宿主明示支持且任务消息包含完整边界时，才在 `investigation` 内设 `"fork_turns": "none"`，让代理从独立上下文开始。默认沿用宿主设置。规划器不会把同伴的结论写进其他核验消息。无法使用首选代号时，替补仍执行原定方法。
+
+**示例结论**　`evt-a` 在 seq 4 提交一笔。对于 `evt-b`，seq 6 的 L502 和重试后 seq 10 的 L503 是两笔不同入账。`evt-c` 在 seq 8 报告完成，但在这份完整的样例账本中没有入账。三条终态记录和三笔总入账掩盖了两个问题。仅凭这份样例无法判定具体的代码根因。逐键配对借鉴了牛顿研究相互作用的思路，每个事件应入账一次的要求来自待核验的业务命题。
+
+主代理对照原始证据核验报告，再将结果按方法 ID 放入 `verified`。每条报告使用三个非空字符串。主代理可以额外记录实际执行者 `worker`。下面是一条已核验结果的写法。
+
+```json
+{
+  "paired-records": {
+    "verdict": "refutes",
+    "evidence": "seq 1–11 按事件去重后，evt-a、evt-b、evt-c 分别有 1、2、0 笔提交。",
+    "challenge": "总计 3 笔，但 evt-b 的多记和 evt-c 的漏记相抵。账本完整性是这一结论的前提。",
+    "worker": "newton"
+  }
+}
+```
+
+`action` 表示工作进度。`assessment.status` 表示证据对命题的支持程度。比如 `complete` 和 `counterexample` 可以同时出现。程序只整理主代理确认过的证据，不替主代理判定报告是否属实。
+
+| 状态 | 处理方式 |
+| --- | --- |
+| `pending` | 核验尚未收齐，先处理未返回、待复核或失败的任务。 |
+| `conflict` | 同时有 `supports` 和 `refutes`。统一对象、口径与窗口，复现最小反例，禁止投票决定。 |
+| `counterexample` | 至少一个 `refutes` 且没有支持报告。说明具体被推翻的部分和证据。 |
+| `inconclusive` | 没有反例，但至少一项证据不足。列出能区分剩余解释的最小补充观测。 |
+| `supported_in_scope` | 所有核验均为 `supports`。只报告给定范围内的支持证据和局限。 |
+
+`assessment.checks` 分开列出方法来源和实际报告。换命题、时间窗口或证据版本时，重新核验。不要照搬旧结论。
+
+### 维护画像
+
+先从原始著作、大学档案或科学机构资料核对人物、贡献与合作关系，再提炼可迁移的方法。每条 `work` 中的 `check` 需要全库唯一的 `id`、可回答的 `question`、具体交付物 `evidence` 和检验反例的 `challenge`。`id` 同时列入本条 `tags`。共享专题标签可以重复，方法 ID 不可重复。新增方法应能得到不同的证据或识别不同的错误。检查器仅校验结构，史实对应关系仍需逐条核对。旧版无 `check` 记录仍可参与普通派发。
 
 ## 7. 常见问题
 
@@ -202,3 +262,5 @@ python -m unittest discover -s tests -v
 
 - 环境检查基线覆盖 Codex CLI 0.180.0 和桌面内置 0.180.0-alpha.5.1。两者在 `multi_agent_v2` 关闭时均通过静态检查。用临时用户目录对照原生 `skills/list`，两版各 18 组配置的启用状态均与检查器一致。
 - 派发验收实际并行启动了 `feynman`、`curie` 和 `turing`，三者均返回只读结果。针对验收发现的待核验任务、失败后释放读取范围、同等需求争用专长等问题，修正后用本地快照回放和自动化测试复核。侧边栏文字尚未单独验收。
+
+2026-12-29 的虚构事件核验中，宿主拒绝了活动列表中未显示的旧路径 `/root/turing`。重排后，`newton`、`yang`、`faraday` 分别返回逐键差额、重试轨迹和观测边界。主代理按原始 CSV 核实了反例。此后增加了历史路径排除指引和 `unsent` 处理，后者已通过本地回放。另用 8 个空位、9 项任务做离线测试，确认先规划 8 项、释放名额后补入第 9 项。实际并发上限由当前宿主决定。

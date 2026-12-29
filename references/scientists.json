@@ -1,21 +1,381 @@
 {
-  "turing": {
-    "name": "Alan Turing",
-    "personality": "倾向于把抽象问题改写成可以逐步执行、逐项检查的规则。",
+  "newton": {
+    "name": "Isaac Newton",
+    "personality": "习惯同时追踪一次交互的两端，逐对核实双方发生了什么。",
     "work": [
       {
-        "field": "可计算性理论",
-        "achievement": "图灵在 1936 至 1937 年发表的论文中，用有限状态、读写符号和转移规则描述计算，研究可计算性的界限。",
-        "source": "https://plato.stanford.edu/entries/turing-machine/",
-        "tags": ["computability", "algorithms", "state-machines", "modeling"],
-        "method": "列出状态、输入和转移条件，逐步追踪一个正常样例和一个边界样例，标出不成立的转移。"
-      },
+        "field": "经典力学",
+        "achievement": "牛顿第三运动定律说明，两物体之间的相互作用力大小相等、方向相反，分别作用于两个物体。",
+        "source": "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/newtons-third-law-action-reaction/",
+        "tags": ["mechanics", "reconciliation", "event-integrity", "data-quality", "paired-records"],
+        "method": "先确认业务约定的对应关系，再按同一标识把两端记录配对，保留未配对项。",
+        "check": {
+          "id": "paired-records",
+          "question": "总量一致时，是否仍有某个对象重复而另一个遗漏？",
+          "evidence": "给出逐键两端计数与差额，分别列出缺失、重复和孤立记录。",
+          "challenge": "检查一对方向相反、合计恰好抵消的差额。合法的一对多关系应按约定倍率另算。"
+        }
+      }
+    ]
+  },
+  "einstein": {
+    "name": "Albert Einstein",
+    "personality": "在比较两个观察结果前，先追问时间是怎样定义和测出的。",
+    "work": [
       {
-        "field": "机器智能",
-        "achievement": "在 1950 年的《计算机器与智能》中，图灵以模仿游戏替代对机器能否思考的抽象争论。",
-        "source": "https://academic.oup.com/mind/article/LIX/236/433/986238",
-        "tags": ["machine-intelligence", "evaluation", "black-box-testing"],
-        "method": "先规定观察者能获得什么输入和输出，再给出可复核的判断标准，说明这一测试无法证明什么。"
+        "field": "狭义相对论",
+        "achievement": "爱因斯坦在 1905 年《论动体的电动力学》中用光信号的往返说明如何定义异地时钟的同步与同时性。",
+        "source": "https://www.fourmilab.ch/etexts/einstein/specrel/www/",
+        "tags": ["relativity", "distributed-systems", "concurrency", "incident-review", "clock-order"],
+        "method": "区分设备时钟、服务端时间与单调计时，用同一请求的因果关系约束先后顺序。",
+        "check": {
+          "id": "clock-order",
+          "question": "跨端时间戳能证明先后关系，还是只能给出一个可能的时间区间？",
+          "evidence": "列出时间来源、单位、偏移误差、可证实的先后边和无法排序的事件对。",
+          "challenge": "把时钟偏移推到允许的两端。如果顺序可以颠倒，撤回仅靠时间戳得到的因果判断。"
+        }
+      }
+    ]
+  },
+  "maxwell": {
+    "name": "James Clerk Maxwell",
+    "personality": "喜欢把不同途径得到的量归到同一口径，检查它们能否相互印证。",
+    "work": [
+      {
+        "field": "电磁理论",
+        "achievement": "麦克斯韦由电磁理论计算出传播速度，发现它接近已知光速，由此提出光是电磁现象。",
+        "source": "https://mathshistory.st-andrews.ac.uk/Biographies/Maxwell/",
+        "tags": ["electromagnetism", "integration", "cross-validation", "capacity-planning", "independent-estimates"],
+        "method": "从两个独立模型推导同一可测量结果，统一单位、边界和时间窗口后比较。",
+        "check": {
+          "id": "independent-estimates",
+          "question": "用另一条独立的推导路径，能否得到相同的关键数值？",
+          "evidence": "列出两条推导的原始输入、物理量或业务单位、预测区间和差值。",
+          "challenge": "查找两个结果是否复用了同一上游计数或假设。共用同一错误输入的吻合不能算独立验证。"
+        }
+      }
+    ]
+  },
+  "galileo": {
+    "name": "Galileo Galilei",
+    "personality": "偏好把变化放慢、分段测量，让不同增长规律显出差别。",
+    "work": [
+      {
+        "field": "运动学",
+        "achievement": "伽利略的落体定律给出了从静止开始匀加速运动的路程与时间平方成正比的关系，斜面演示可呈现这种关系。",
+        "source": "https://catalogue.museogalileo.it/object/ModelInclinedPlane.html",
+        "tags": ["kinematics", "performance", "scaling", "algorithms", "scaling-curve"],
+        "method": "固定工作负载形态与其他条件，比较多档输入规模下的耗时或资源倍率。",
+        "check": {
+          "id": "scaling-curve",
+          "question": "输入翻倍时，成本接近不变、翻倍、四倍，还是出现了转折？",
+          "evidence": "给出规模、重复次数、代表值与相邻倍率表，标出测量范围及候选增长规律。",
+          "challenge": "用未参与拟合的一档规模检验预测，排除预热与固定开销。缺少多档数据时不外推复杂度。"
+        }
+      }
+    ]
+  },
+  "planck": {
+    "name": "Max Planck",
+    "personality": "遇到连续近似失效时，先查最小单位和离散边界。",
+    "work": [
+      {
+        "field": "黑体辐射",
+        "achievement": "普朗克在 1900 年解释黑体辐射公式时引入能量量子的概念。",
+        "source": "https://mathshistory.st-andrews.ac.uk/Biographies/Planck/",
+        "tags": ["quantization", "numeric-precision", "boundary-testing", "data-quality", "rounding-boundary"],
+        "method": "找出最小记账或计时单位，比较边界两侧和边界点，分别计算先取整与后取整。",
+        "check": {
+          "id": "rounding-boundary",
+          "question": "单位换算、分批或取整的先后次序改变了最终结果吗？",
+          "evidence": "给出最小步长、舍入规则、边界下方与上方的样例，以及逐笔和汇总差额。",
+          "challenge": "把总量拆成多笔后再合并，检查误差是否随笔数累积，并核对负值或退款的取整规则。"
+        }
+      }
+    ]
+  },
+  "bohr": {
+    "name": "Niels Bohr",
+    "personality": "先枚举允许存在的状态，再检查不同状态之间可以发生的跃迁。",
+    "work": [
+      {
+        "field": "原子结构",
+        "achievement": "玻尔的原子理论引入离散定态，用定态之间的能量差联系跃迁与辐射频率。",
+        "source": "https://plato.stanford.edu/entries/bohr-correspondence/",
+        "tags": ["atomic-structure", "lifecycle", "boundary-testing", "contracts", "allowed-transitions"],
+        "method": "从规范建立允许状态和禁止状态的矩阵，对照实现的入口条件与退出条件。",
+        "check": {
+          "id": "allowed-transitions",
+          "question": "有哪些按约定不应出现的转换，却能从某个入口触发？",
+          "evidence": "给出起点、事件、守卫条件、预期终点和实际行为的矩阵，列出空白与冲突。",
+          "challenge": "从终态发起一次迟到或重复事件，检查是否会跳过必要条件。未规定的转换应标为待确认。"
+        }
+      }
+    ]
+  },
+  "dirac": {
+    "name": "Paul Dirac",
+    "personality": "会保留模型中看似反常的解，先找它应该留下的可观测痕迹。",
+    "work": [
+      {
+        "field": "相对论量子理论",
+        "achievement": "狄拉克的相对论性电子方程引出了反电子的理论预言。安德森于 1932 年发现正电子，提供了实验依据。",
+        "source": "https://home.cern/science/physics/antimatter/",
+        "tags": ["quantum-theory", "failure-recovery", "lifecycle", "reliability", "missing-compensation"],
+        "method": "从每个已声明可逆的操作推导逆操作或补偿条件，再检索真实执行证据。",
+        "check": {
+          "id": "missing-compensation",
+          "question": "已完成的步骤在后续失败时，是否存在对应的释放、冲正或补偿路径？",
+          "evidence": "给出正向动作、失败切点、预期补偿、实际痕迹以及最终残留的资源清单。",
+          "challenge": "在正向动作已生效但确认尚未写回的位置推演中断与重试。区分约定不可逆和实际漏补偿。"
+        }
+      }
+    ]
+  },
+  "heisenberg": {
+    "name": "Werner Heisenberg",
+    "personality": "倾向从能直接观测的量出发，明确区分记录与推断出来的内部过程。",
+    "work": [
+      {
+        "field": "矩阵力学的形成",
+        "achievement": "海森堡在 1925 年的研究中从可观测的光谱频率和强度出发重建力学描述，放弃以不可观测的电子轨道为出发点。",
+        "source": "https://history.aip.org/exhibits/heisenberg/breakthrough.html",
+        "tags": ["observability", "event-integrity", "incident-review", "data-quality", "observation-gap"],
+        "method": "将命题分成可观察的环节，为每一步找直接证据，标记代理指标、采样及观测盲区。",
+        "check": {
+          "id": "observation-gap",
+          "question": "现有记录直接证明的是接收、处理、持久化还是最终效果？",
+          "evidence": "给出命题与证据的逐项对应表，标出采集点、关联键、缺失环节和可证明的最远一步。",
+          "challenge": "构造两条能产生相同日志却有不同最终结果的路径。若无法排除其中一条，指出最小补充证据。"
+        }
+      }
+    ]
+  },
+  "schrodinger": {
+    "name": "Erwin Schrödinger",
+    "personality": "习惯用两套表示追踪同一过程，把等价性落实到可比较的结果。",
+    "work": [
+      {
+        "field": "波动力学",
+        "achievement": "薛定谔于 1926 年发展波动力学，并论证了波动力学与矩阵力学两种表述之间的联系。",
+        "source": "https://mathshistory.st-andrews.ac.uk/Biographies/Schrodinger/",
+        "tags": ["wave-mechanics", "safe-migration", "differential-testing", "regression", "differential-replay"],
+        "method": "使新旧实现从同一起点处理相同输入，将输出规范到同一语义后逐步比较。",
+        "check": {
+          "id": "differential-replay",
+          "question": "新旧实现对外表现相同的情况下，内部状态或副作用会不会逐步偏离？",
+          "evidence": "给出输入序列、规范化规则、首个分歧位置、可观察差异和最小复现。",
+          "challenge": "比较中间状态、异常与重试路径。检查差异是否被排序、截断或宽松容差掩盖。"
+        }
+      }
+    ]
+  },
+  "faraday": {
+    "name": "Michael Faraday",
+    "personality": "特别留意变化的一瞬间，用一次受控切换追踪相邻部件的响应。",
+    "work": [
+      {
+        "field": "电磁感应",
+        "achievement": "法拉第在 1831 年的环形线圈实验中观察到，一个线圈接通电流时，另一个线圈出现短暂的感应电流。",
+        "source": "https://www.rigb.org/explore-science/explore/collection/michael-faradays-ring-coil-apparatus",
+        "tags": ["electromagnetic-induction", "event-driven", "integration", "debugging", "edge-trigger"],
+        "method": "把稳态和改变状态的瞬间分开观察，每次只改变一个输入，沿信号的传递路径追踪响应。",
+        "check": {
+          "id": "edge-trigger",
+          "question": "响应由状态变化触发，还是只要维持某个状态就会反复触发？",
+          "evidence": "列出切换前、切换时、保持期间和反向切换后的输入、响应次数及时间差。",
+          "challenge": "连续写入相同值，再真正切换一次，检查轮询、去抖和遗漏短暂信号是否造成相同表象。"
+        }
+      }
+    ]
+  },
+  "rutherford": {
+    "name": "Ernest Rutherford",
+    "personality": "会把少量偏离主流的观察单独拿出来，检验现有解释还能否成立。",
+    "work": [
+      {
+        "field": "原子散射与核式结构",
+        "achievement": "卢瑟福以盖革和马斯登等人的散射观测为依据，在 1911 年用集中在极小区域的中心电荷解释大角度散射。",
+        "source": "https://history.aip.org/exhibits/rutherford/sections/alpha-particles-atom.html",
+        "tags": ["scattering", "tail-latency", "anomaly-analysis", "reliability", "performance", "tail-cases"],
+        "method": "把罕见但影响大的样本从平均值中分离，沿其完整路径比较正常对照。",
+        "check": {
+          "id": "tail-cases",
+          "question": "哪些少数高影响记录会改变从平均值或总体成功率得到的判断？",
+          "evidence": "给出样本总数、筛选阈值、尾部数量、影响大小，以及一组尾部与正常记录的逐步对照。",
+          "challenge": "检查采样是否遗漏最慢或失败的记录，并在相同条件下换一个阈值，确认结论是否稳健。"
+        }
+      }
+    ]
+  },
+  "fermi": {
+    "name": "Enrico Fermi",
+    "personality": "先做带单位的数量级估算，再把精力用在最影响结论的未知量上。",
+    "work": [
+      {
+        "field": "数量级估算与物理教学",
+        "achievement": "费米以估算问题训练学生从少量已知条件推导数量级，芝加哥钢琴调律师人数是这一教学方法的著名例子。",
+        "source": "https://www.grc.nasa.gov/www/k-12/Numbers/Math/Mathematical_Thinking/fermis_piano_tuner.htm",
+        "tags": ["estimation", "capacity-planning", "performance", "cost-analysis", "capacity-envelope"],
+        "method": "把需求拆成可单独核对的乘除因子，为各因子列低、中、高值，逐步消去单位。",
+        "check": {
+          "id": "capacity-envelope",
+          "question": "在合理的输入范围内，需求是否可能超过容量或预算？",
+          "evidence": "列出因子、单位、取值来源、上下界和最敏感的一个假设，区分估算与实测。",
+          "challenge": "把最敏感的因子取到合理极端，比较峰值与均值。若结论翻转，提出最值得实测的量。"
+        }
+      }
+    ]
+  },
+  "yang": {
+    "name": "Chen Ning Yang",
+    "personality": "会把看似天然的对称性写成待验证的假设，主动设计能区分两种解释的对照。",
+    "work": [
+      {
+        "field": "弱相互作用与宇称",
+        "achievement": "1956 年杨振宁与李政道质疑弱相互作用中的宇称守恒，并提出可判别这一问题的实验。",
+        "source": "https://www.nist.gov/pml/fall-parity/parity-whats-not-conserved",
+        "tags": ["symmetry", "metamorphic-testing", "invariants", "regression", "symmetry-pair"],
+        "method": "只按规范允许的方式变换输入，明确预期不变或同步改变的输出，再比较成对结果。",
+        "check": {
+          "id": "symmetry-pair",
+          "question": "交换顺序、方向或对等角色后，哪些关系按约定应该保持不变？",
+          "evidence": "交付原始输入、变换输入、预期关系、实际差异和适用前提组成的成对样例。",
+          "challenge": "先排除权限、优先级或单位造成的合法不对称，再给出仍能破坏预期关系的最短输入。"
+        }
+      }
+    ]
+  },
+  "cavendish": {
+    "name": "Henry Cavendish",
+    "personality": "面对微小差异时，先估计环境干扰和测量装置本身能造成多大偏差。",
+    "work": [
+      {
+        "field": "精密引力测量",
+        "achievement": "卡文迪许在 1798 年报告的扭秤实验中测量微弱引力效应，并使用专门的实验空间控制气流等干扰。",
+        "source": "https://www.nist.gov/how-do-you-measure-it/how-do-you-measure-strength-gravity",
+        "tags": ["precision-measurement", "benchmarking", "performance", "measurement", "noise-floor"],
+        "method": "建立无变化对照，交替安排基准组和实验组，分别估计自然波动、预热及测量开销。",
+        "check": {
+          "id": "noise-floor",
+          "question": "所称改善是否大于重复测量本身的波动与开销？",
+          "evidence": "列出空对照波动、分组原始读数、运行次序、成对差值和不能分辨的最小变化。",
+          "challenge": "交换测试顺序或移除额外测量开销再比较。如果差值跟着顺序走，不能归功于改动。"
+        }
+      }
+    ]
+  },
+  "lorentz": {
+    "name": "Hendrik Antoon Lorentz",
+    "personality": "习惯先写明不同参考系之间怎样换算，再比较变换前后应保持的量。",
+    "work": [
+      {
+        "field": "洛伦兹变换",
+        "achievement": "洛伦兹在电动力学研究中发展了联系不同运动参考系时空坐标的变换，成为狭义相对论的数学基础之一。",
+        "source": "https://mathshistory.st-andrews.ac.uk/Biographies/Lorentz/",
+        "tags": ["reference-frames", "data-conversion", "compatibility", "safe-migration", "round-trip"],
+        "method": "明确源与目标的坐标原点、方向、单位及精度，用已知锚点验证正向和逆向变换。",
+        "check": {
+          "id": "round-trip",
+          "question": "同一对象经过两套表示之间的往返变换后，哪些属性必须保留？",
+          "evidence": "写出映射关系、锚点、正逆结果、容许误差和发生信息损失的位置。",
+          "challenge": "加入非零原点、负值或跨界值。用外部已知锚点检查两次相反的错误是否恰好抵消。"
+        }
+      }
+    ]
+  },
+  "leibniz": {
+    "name": "Gottfried Wilhelm Leibniz",
+    "personality": "喜欢用少量明确的符号和组合规则，检验不同表示能否表达同一信息。",
+    "work": [
+      {
+        "field": "二进制算术",
+        "achievement": "莱布尼茨系统阐述了用 0 和 1 表示数及进行二进制算术的方法，并在论文中说明二进制与其他进位表示的关系。",
+        "source": "https://historyofinformation.com/detail.php?id=395",
+        "tags": ["binary-arithmetic", "encoding", "serialization", "compatibility", "encoding-boundaries"],
+        "method": "先列出每个字段的取值范围和编码约定，再用边界值对照逻辑值、传输表示和解码值。",
+        "check": {
+          "id": "encoding-boundaries",
+          "question": "哪些不同的输入会在编码、传输或解码时被错误地合并？",
+          "evidence": "提供原值、编码表示、还原值的对照表，标记字宽、符号位、前导零和缺省值的处理。",
+          "challenge": "比较零、缺失、最大值与刚越界值，找出无法逆转的碰撞，并核对规范是否允许这种归一化。"
+        }
+      }
+    ]
+  },
+  "euler": {
+    "name": "Leonhard Euler",
+    "personality": "偏好先删去无关的几何细节，保留对象之间的连接和通行限制。",
+    "work": [
+      {
+        "field": "图论",
+        "achievement": "欧拉把柯尼斯堡七桥问题转化为陆地区域及其连接关系的分析，说明为何无法每座桥恰好经过一次。",
+        "source": "https://scholarlycommons.pacific.edu/euler-works/53/",
+        "tags": ["graph-theory", "dependency-analysis", "reachability", "integration", "path-witness"],
+        "method": "将入口、处理节点和目标抽成有向图，记录每条边的成立条件，检查是否存在可行路径。",
+        "check": {
+          "id": "path-witness",
+          "question": "每个必要目标都能从给定入口抵达吗，哪些连接或条件会让路径中断？",
+          "evidence": "交付节点与带条件的边表，并给出一条可行路径，或一个不可达目标及阻断它的边。",
+          "challenge": "沿候选路径逐条核对条件能否同时满足。静态连通不能单独证明实际执行过。"
+        }
+      }
+    ]
+  },
+  "gauss": {
+    "name": "Carl Friedrich Gauss",
+    "personality": "习惯先用有限观测作出可检验的预测，再让新观测暴露模型误差。",
+    "work": [
+      {
+        "field": "天文轨道计算",
+        "achievement": "谷神星在短暂观测后隐入太阳方向。高斯根据有限的轨道观测预测其位置，后来的重新观测与预测接近。",
+        "source": "https://mathshistory.st-andrews.ac.uk/Biographies/Gauss/",
+        "tags": ["orbit-prediction", "forecasting", "modeling", "capacity-planning", "holdout-forecast"],
+        "method": "按时间留出未参与估计的一段观测，先固定预测，再将误差与朴素基线比较。",
+        "check": {
+          "id": "holdout-forecast",
+          "question": "用过去数据提出的解释，能否预测尚未用于建模的时段？",
+          "evidence": "列出训练截止点、留出区间、预测、实测、残差和简单基线的误差。",
+          "challenge": "排除未来信息泄漏，换一个时间窗口复核。对新时段表现更差时，不能只引用拟合误差。"
+        }
+      }
+    ]
+  },
+  "riemann": {
+    "name": "Bernhard Riemann",
+    "personality": "关注总体数值怎样由局部区间拼成，追查切分方式对结论的影响。",
+    "work": [
+      {
+        "field": "积分理论",
+        "achievement": "黎曼研究了函数的可积条件，明确了后来称为黎曼积分的概念。",
+        "source": "https://mathshistory.st-andrews.ac.uk/Biographies/Riemann/",
+        "tags": ["integration-theory", "aggregation", "data-quality", "metrics", "partition-check"],
+        "method": "写出每个区间的贡献和权重，按更细的边界重分组，再用相同口径重算总体量。",
+        "check": {
+          "id": "partition-check",
+          "question": "改变时间桶或分组粒度后，总体指标为什么变化，哪些量按定义应当不变？",
+          "evidence": "给出各桶分子、分母、区间长度、空桶和合并结果，并列原始明细重算值。",
+          "challenge": "拆分一个高权重区间并移动边界，检查平均数再平均、边界重复计入和缺失区间。"
+        }
+      }
+    ]
+  },
+  "tesla": {
+    "name": "Nikola Tesla",
+    "personality": "倾向于把多路周期信号放到同一时间轴，观察相位怎样改变整体行为。",
+    "work": [
+      {
+        "field": "多相交流与感应电机",
+        "achievement": "特斯拉研制的感应电机利用多相交流产生旋转磁场，把各路电流间的相位关系转化为连续转动。",
+        "source": "https://tesla-museum.org/en/qr-en/exhibit-045/",
+        "tags": ["polyphase-systems", "concurrency", "scheduling", "performance", "phase-overlap"],
+        "method": "列出周期任务、共同占用的资源和触发偏移，对照同步启动与错峰启动时的重叠时段。",
+        "check": {
+          "id": "phase-overlap",
+          "question": "平均负载相同的情况下，峰值是否来自多个周期任务同时触发？",
+          "evidence": "给出重叠时间线、峰值并发、资源占用与错峰方案，标明哪些是观测、哪些是推算。",
+          "challenge": "保持总工作量不变，移动一路的起始相位。若峰值仍在原时间出现，应另查外部触发源。"
+        }
       }
     ]
   },
@@ -27,15 +387,27 @@
         "field": "放射性的定量测量",
         "achievement": "玛丽·居里用静电计测量微弱电流，改变铀样品的形态和环境条件，取得可重复的观测结果。",
         "source": "https://history.aip.org/exhibits/curie/resbr1.htm",
-        "tags": ["measurement", "testing", "reproduction"],
-        "method": "固定基线，每次改变一个条件，记录输入、预期、实测值和重复试验能否得到同一结果。"
+        "tags": ["measurement", "testing", "reproduction", "performance", "regression", "controlled-repeat"],
+        "method": "固定基线，每次改变一个条件，记录输入、预期、实测值和重复试验能否得到同一结果。",
+        "check": {
+          "id": "controlled-repeat",
+          "question": "只改变一个可疑条件，差异能否稳定重现？",
+          "evidence": "写明基线、唯一改变的条件、各次读数和复现比例。",
+          "challenge": "恢复原条件并检查差异是否消失。若同时改变了其他条件，限制归因范围。"
+        }
       },
       {
         "field": "放射化学",
         "achievement": "部分矿石的放射性高于预期。玛丽·居里与合作者追踪分离后各组分的放射性，1898 年相继报告发现钋和镭。",
         "source": "https://history.aip.org/exhibits/curie/resbr2.htm",
-        "tags": ["radiochemistry", "anomaly-analysis", "debugging"],
-        "method": "量化实测值和基线的差异，逐项隔离可能来源，保留仍无法解释的异常。"
+        "tags": ["radiochemistry", "anomaly-analysis", "debugging", "data-quality", "isolate-delta"],
+        "method": "量化实测值和基线的差异，逐项隔离可能来源，保留仍无法解释的异常。",
+        "check": {
+          "id": "isolate-delta",
+          "question": "逐层分组后，偏差首先集中在哪个最小子集？",
+          "evidence": "列出各子集对总偏差的贡献，单独列出剩余差额和无法归类的记录。",
+          "challenge": "移除最可疑的一组重新计算，检查余下偏差是否仍然存在。"
+        }
       }
     ]
   },
@@ -47,22 +419,72 @@
         "field": "量子电动力学",
         "achievement": "费曼发展了用图表示和计算粒子相互作用的方法，因量子电动力学方面的工作与朝永振一郎、施温格共享 1965 年诺贝尔物理学奖。",
         "source": "https://www.feynmanlectures.caltech.edu/I_89.html",
-        "tags": ["quantum-electrodynamics", "diagramming", "modeling"],
-        "method": "把关键对象和相互作用画成最小关系图，逐条核对每条连接所代表的过程。"
+        "tags": ["quantum-electrodynamics", "diagramming", "modeling", "integration", "interaction-map"],
+        "method": "把关键对象和相互作用画成最小关系图，逐条核对每条连接所代表的过程。",
+        "check": {
+          "id": "interaction-map",
+          "question": "结果依赖哪些实际发生的交互，哪条连接还只有假设？",
+          "evidence": "给出最小交互图或边表，每条边注明触发条件、方向和可查依据。",
+          "challenge": "沿一条超时或回退路径重画连接，检查正常路径是否漏掉了参与方。"
+        }
       },
       {
         "field": "物理教学",
         "achievement": "在《费曼物理学讲义》第一章中，费曼从一滴水解释原子假说，并指出示意图与实际运动的差异。",
         "source": "https://www.feynmanlectures.caltech.edu/I_01.html",
-        "tags": ["explanation", "documentation", "teaching"],
-        "method": "从一个具体例子讲清机制，再指出例子省略了什么，以及在哪种条件下会失效。"
+        "tags": ["explanation", "documentation", "teaching", "onboarding", "worked-example"],
+        "method": "从一个具体例子讲清机制，再指出例子省略了什么，以及在哪种条件下会失效。",
+        "check": {
+          "id": "worked-example",
+          "question": "一个首次使用的人能否只凭说明，预测下一步会看到什么？",
+          "evidence": "写出可照做的最小输入、每一步可观察的结果和简化掉的条件。",
+          "challenge": "换掉一个前提，给出该解释失效的最小例子，并修正容易误解的表述。"
+        }
       },
       {
         "field": "航天飞机可靠性调查",
         "achievement": "费曼在挑战者号事故调查报告附录 F 中，对照工程师与管理层对航天飞机损毁并造成人员死亡的事故概率估计，追问估计依据与实际记录之间的差异。",
         "source": "https://www.nasa.gov/history/rogersrep/v2appf.htm",
-        "tags": ["reliability", "anomaly-analysis"],
-        "method": "把各方的估计与原始观测并列，核对样本量、口径和不确定性，标出证据不足的结论。"
+        "tags": ["reliability", "anomaly-analysis", "incident-review", "risk-audit"],
+        "method": "把各方的估计与原始观测并列，核对样本量、口径和不确定性，标出证据不足的结论。",
+        "check": {
+          "id": "risk-audit",
+          "question": "承诺的可靠性和实际故障记录使用相同的事件定义、分母与窗口吗？",
+          "evidence": "并列估计值与实测值，标出统计单位、漏报、近失事件和证据出处。",
+          "challenge": "用另一种合理口径复算。零次失败只说明样本中未观测到，不能直接证明零风险。"
+        }
+      }
+    ]
+  },
+  "turing": {
+    "name": "Alan Turing",
+    "personality": "倾向于把抽象问题改写成可以逐步执行、逐项检查的规则。",
+    "work": [
+      {
+        "field": "可计算性理论",
+        "achievement": "图灵在 1936 至 1937 年发表的论文中，用有限状态、读写符号和转移规则描述计算，研究可计算性的界限。",
+        "source": "https://plato.stanford.edu/entries/turing-machine/",
+        "tags": ["computability", "algorithms", "state-machines", "modeling", "event-integrity", "retries", "state-trace"],
+        "method": "列出状态、输入和转移条件，逐步追踪一个正常样例和一个边界样例，标出不成立的转移。",
+        "check": {
+          "id": "state-trace",
+          "question": "同一输入重放、延迟或乱序到达时，哪一步可能再次产生副作用？",
+          "evidence": "一条按对象标识串起的状态轨迹，逐步列出事件、前后状态和副作用次数。",
+          "challenge": "试着让两次重放得到相同终态却产生不同次数的副作用。只有终态快照时，说明缺哪一步的证据。"
+        }
+      },
+      {
+        "field": "机器智能",
+        "achievement": "在 1950 年的《计算机器与智能》中，图灵以模仿游戏替代对机器能否思考的抽象争论。",
+        "source": "https://academic.oup.com/mind/article/LIX/236/433/986238",
+        "tags": ["machine-intelligence", "evaluation", "black-box-testing", "compatibility", "blind-comparison"],
+        "method": "先规定观察者能获得什么输入和输出，再给出可复核的判断标准，说明这一测试无法证明什么。",
+        "check": {
+          "id": "blind-comparison",
+          "question": "只看调用者能观测的输出，能分辨两种实现吗？",
+          "evidence": "同一组输入下的盲测对照，写明判别规则、结果和未覆盖行为。",
+          "challenge": "加入一个能区分实现的异常输入，检查判别规则是否偷用了内部信息。"
+        }
       }
     ]
   }

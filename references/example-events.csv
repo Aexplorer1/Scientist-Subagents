@@ -1,0 +1,12 @@
+seq,event_id,attempt,kind,entry_id
+1,evt-a,1,accepted,
+2,evt-b,1,accepted,
+3,evt-c,1,accepted,
+4,evt-a,1,ledger_commit,L501
+5,evt-a,1,completed,
+6,evt-b,1,ledger_commit,L502
+7,evt-b,1,ack_timeout,
+8,evt-c,1,completed,
+9,evt-b,2,retry,
+10,evt-b,2,ledger_commit,L503
+11,evt-b,2,completed,

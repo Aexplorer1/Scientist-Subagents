@@ -67,7 +67,7 @@ def check_package(root: Path) -> bool:
         profiles = helper["load_profiles"]()
     except ValueError:
         raise CheckError("invalid scientist profiles in references/scientists.json") from None
-    print(f"OK: {len(profiles)} scientist profiles, unprofiled names remain available")
+    print(f"OK: {len(profiles)}/{len(pool)} scientist profiles, {len(helper['methods'](profiles))} evidence checks")
     return True
 
 

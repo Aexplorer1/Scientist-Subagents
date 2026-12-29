@@ -1,0 +1,11 @@
+{
+  "free_slots": 3,
+  "agents": [],
+  "constraints": "仅核验随包提供的虚构样例。引用 seq 编号，分开说明记录直接证明的事实、推断和未知项。不要改文件或访问外部系统。",
+  "investigation": {
+    "claim": "这批样例中，每个被接收的事件都恰好有一笔已提交的入账。",
+    "scope": "文件覆盖整个已结束批次，按 seq 排序。accepted 表示首次接收，retry 沿用 event_id。每个不同的 ledger_commit.entry_id 代表一笔实际入账。completed 是处理器报告的终态。账本记录在样例内完整。",
+    "reads": ["references/example-events.csv"],
+    "checks": ["paired-records", "state-trace", "observation-gap"]
+  }
+}

@@ -67,7 +67,25 @@ def is_tag(value: object) -> bool:
 
 def _text(entry: dict, key: str) -> bool:
     value = entry.get(key)
-    return isinstance(value, str) and bool(value.strip()) and len(value.splitlines()) == 1
+    return isinstance(value, str) and bool(value.strip()) and value.splitlines() == [value]
+
+
+def methods(profiles: dict, topic: str | None = None) -> dict:
+    """Index each check once, even if its source work has several specialty tags."""
+    result = {}
+    for code, profile in profiles.items():
+        for work in profile["work"]:
+            check = work.get("check")
+            if check and (topic is None or topic in work["tags"]):
+                result[check["id"]] = {
+                    "codename": code,
+                    "question": check["question"],
+                    "method": work["method"],
+                    "evidence": check["evidence"],
+                    "challenge": check["challenge"],
+                    "source": work["source"],
+                }
+    return result
 
 
 def load_profiles(path: Path = PROFILE_FILE) -> dict:
@@ -76,6 +94,8 @@ def load_profiles(path: Path = PROFILE_FILE) -> dict:
     if not isinstance(data, dict) or not data.keys() <= set(NAMES):
         raise ValueError("profiles must be keyed by approved scientist codenames")
     profiles = {}
+    check_ids = set()
+    all_tags = set()
     for code, entry in data.items():
         if not isinstance(entry, dict) or entry.keys() != {"name", "personality", "work"}:
             raise ValueError(f"invalid profile for {code}")
@@ -86,7 +106,7 @@ def load_profiles(path: Path = PROFILE_FILE) -> dict:
         by_tag = {}
         for work in entry["work"]:
             fields = {"field", "achievement", "source", "method"}
-            if not isinstance(work, dict) or work.keys() != fields | {"tags"}:
+            if not isinstance(work, dict) or work.keys() - {"check"} != fields | {"tags"}:
                 raise ValueError(f"invalid historical record for {code}")
             if not all(_text(work, k) for k in fields):
                 raise ValueError(f"incomplete historical record for {code}")
@@ -96,15 +116,33 @@ def load_profiles(path: Path = PROFILE_FILE) -> dict:
             tags = work["tags"]
             if not isinstance(tags, list) or not tags or not all(map(is_tag, tags)):
                 raise ValueError(f"invalid specialty tags for {code}")
+            if check_ids.intersection(tags):
+                raise ValueError(f"ambiguous check ID for {code}")
+            # Historical profiles without a check still support ordinary task dispatch.
+            if "check" in work:
+                check = work["check"]
+                keys = {"id", "question", "evidence", "challenge"}
+                if not isinstance(check, dict) or check.keys() != keys or not all(_text(check, k) for k in keys):
+                    raise ValueError(f"incomplete check for {code}")
+                if check["id"] not in tags or check["id"] in all_tags:
+                    raise ValueError(f"check ID must be a unique specialty tag for {code}")
+                check_ids.add(check["id"])
+            all_tags.update(tags)
             for tag in tags:
                 if tag in by_tag:
                     raise ValueError(f"duplicate specialty for {code}")
                 by_tag[tag] = work
-        profiles[code] = {"name": entry["name"], "personality": entry["personality"], "specialties": by_tag}
+        profiles[code] = {**entry, "specialties": by_tag}
     return profiles
 
 
-def assign_names(specialties: Sequence[str | None], profiles: dict, excluded: Collection[str] = ()) -> list[str]:
+def assign_names(
+    specialties: Sequence[str | None],
+    profiles: dict,
+    excluded: Collection[str] = (),
+    *,
+    upcoming: Collection[str] = (),
+) -> list[str]:
     """Maximize exact specialty matches across the wave, breaking ties randomly."""
     if not specialties:
         return []
@@ -112,6 +150,14 @@ def assign_names(specialties: Sequence[str | None], profiles: dict, excluded: Co
     if len(specialties) > available:
         raise ValueError(f"requested {len(specialties)} names, but only {available} names available")
     order = pick_names(available, excluded)
+    # Keep a queued task's only specialist for it when equally good alternatives
+    # exist. A stable sort preserves the random draw within each group.
+    scarce = set()
+    for tag in set(upcoming):
+        options = [name for name in order if tag in profiles.get(name, {}).get("specialties", ())]
+        if len(options) == 1:
+            scarce.add(options[0])
+    order.sort(key=lambda name: name in scarce)
     candidates = [
         [name for name in order if tag and tag in profiles.get(name, {}).get("specialties", [])]
         for tag in specialties

@@ -1,7 +1,7 @@
 interface:
   display_name: "Scientist Subagents"
-  short_description: "Split independent tasks and match scientist subagents"
-  default_prompt: "Use $dispatch-scientist-subagents to split this work, match available specialists, dispatch independent tasks, and verify the combined result."
+  short_description: "Split tasks and test claims with complementary methods"
+  default_prompt: "Use $dispatch-scientist-subagents to split this work, choose complementary scientific methods, and verify the result against evidence and counterexamples."
 
 policy:
   allow_implicit_invocation: false
