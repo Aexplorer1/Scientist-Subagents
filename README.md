@@ -155,15 +155,19 @@ python3 -B scripts/plan_dispatch.py references/example-plan.json
 
 | 输入 | 含义 |
 | --- | --- |
-| `free_slots`、`agents` | 前者是当前剩余的子代理名额。后者合并 `list_agents` 的路径与本线程已知的历史路径。历史路径用于排除重名，不额外扣减空位。 |
+| `free_slots`、`agents` | 前者是当前剩余的子代理名额。后者合并 `list_agents` 的当前条目与本线程已知的历史路径。历史路径只传名称，用于排除重名，不额外扣减空位。 |
+| `parent_path` | 当前主代理的完整路径，默认 `/root`。嵌套任务应填写实际父路径，例如 `/root/team`。 |
 | `tasks` | 完整任务列表。每项写明 `id`、`role`、`objective`、`reads`、`deliverable`、`verify`。无文件输入时用 `reads: []` 加文字 `scope`。 |
 | `writes`、`needs`、`specialty` | 任务可选字段，分别表示独占写入范围、依赖任务 ID 列表和一个最匹配的专长标签。省略 `writes` 默认只读。 |
 | `constraints` | 可写在全局或单个任务中。按会话要求写明限制和结果回传方式。 |
 | `running`、`failed`、`verified` | 前两项把任务 ID 映射到代理路径。最后一项保存主代理核验过的交付摘要，派发消息只列出直接依赖的摘要。宿主仍可能传入其他会话上下文。 |
 | `unsent` | 仅列出本轮已规划但确定从未调用原生工具的任务 ID，重新规划时传一次。已经尝试、状态不明、已知占用的名称一律保留。 |
 | `reserved` | 首轮可省略。后续原样传回上次输出的完整对象。每个代号对应一项尚未核验的任务 ID 或 `null`。两者都不会再被抽中。 |
+| `review_state` | 仅用于共同命题核验。首轮省略，之后与 `reserved` 一起原样传回，保存命题范围、执行者、尝试次数和已核验报告的指纹。 |
 
 同一路径可以并发读取。涉及写入时，文件、目录及其子路径会互相排斥。路径按工作区相对位置比较，统一大小写与分隔符，不展开通配符。符号链接、数据库、端口等共享资源由主代理识别并串行安排。
+
+例子中，如果 `/root/turing` 的提案确定没有发出，刷新列表却出现了 `/root/other/turing`，可传入对应任务的 `unsent`。规划器会解除任务与写入范围的绑定，保留 `turing: null` 防止重名。若已看到目标路径本身、其子路径，或者无法确认是否发出，则应先核对宿主状态。
 
 ### 读懂计划
 
@@ -196,17 +200,34 @@ python3 -B scripts/plan_dispatch.py --methods event-integrity
 | 失败后能否恢复 | [欧拉](https://scholarlycommons.pacific.edu/euler-works/53/)追查路径、[玻尔](https://plato.stanford.edu/entries/bohr-correspondence/)列出允许转换、[狄拉克](https://home.cern/science/physics/antimatter/)追问缺失的对应过程 | 检查路径可达性、条件能否同时成立、补偿是否生效 |
 | 看似理所当然的规则是否可靠 | [杨振宁](https://www.nist.gov/pml/fall-parity/parity-whats-not-conserved)检验对称性、[费曼](https://www.nasa.gov/history/rogersrep/v2appf.htm)追问风险估计依据 | 对照成对输入和原始观测，分清有意差异与规则例外 |
 
-普通 `tasks` 模式先确定可并行的任务，再让尽可能多的任务匹配各自的 `specialty`。在不减少本批匹配数量的前提下，尽量把因名额不足而排队的任务所需的唯一专家留到下一批。其余同等人选随机抽取，同批多个同等需求争用一位专家时也随机决定顺序。未命中时从剩余代号抽取，`basis` 为 `null`，不附加无关的研究风格。专业职责始终写进 `message`，小写代号直接用作 `task_name`。
+**普通任务怎样排批**　先排除依赖未核验、资源仍被占用的工作。若就绪任务有冲突且不超过 12 项，规划器搜索兼容组合，依次比较可并发数量、能解锁的后续链长和精确专长匹配数。更大的冲突图会在每选一项后重算剩余冲突，控制规划开销，不承诺全局最优。无冲突时，同等优先的任务尽量让更多不同专长进入本批。条件相同、竞争有限席位的同专长任务随机决定顺序。
+
+**选人怎样保留专家**　先在不占用排队任务唯一专家的情况下尽量匹配，再让这些专家加入补足本批命中数，最后随机分配剩余代号。优先保留因名额不足而排队的任务所需的唯一专家，必要时仍可用其补足本批。其余同等候选随机选择。未命中时 `basis` 为 `null`，不附加无关研究风格。专业职责始终写进 `message`，小写代号直接用作 `task_name`。
 
 ### 一条命题，几种独立检验
 
 使用 [示例快照](references/example-investigation.json) 的 `investigation` 字段代替 `tasks`。填写共同的 `claim`、`reads`、必要的范围说明 `scope`，并在 `checks` 里选择至少两个不同方法 ID。普通专题标签用于查找方法。这里需要具体的 ID，例如 `paired-records` 和 `state-trace`。该模式只能生成只读任务。
 
+共同核验按 `checks` 声明的优先顺序排批。用 `investigation.focus` 为具体方法指定工程问题，可以细化 `question`、`method`、`evidence`、`challenge`，不能添加写权限或覆盖史料归属。每种方法的 `limit` 标明结论边界，`complement` 指向一种能提供不同证据的方法。
+
+例如，[中断恢复审查](references/example-dispatch-review.json) 让三位核验者分别检查依赖能否解锁、文件占用何时释放，以及另一条分支的名字是否会被误用。可在本地预览。
+
+```sh
+python3 -B scripts/plan_dispatch.py references/example-dispatch-review.json
+```
+
 只有在宿主明示支持且任务消息包含完整边界时，才在 `investigation` 内设 `"fork_turns": "none"`，让代理从独立上下文开始。默认沿用宿主设置。规划器不会把同伴的结论写进其他核验消息。无法使用首选代号时，替补仍执行原定方法。
 
 **示例结论**　`evt-a` 在 seq 4 提交一笔。对于 `evt-b`，seq 6 的 L502 和重试后 seq 10 的 L503 是两笔不同入账。`evt-c` 在 seq 8 报告完成，但在这份完整的样例账本中没有入账。三条终态记录和三笔总入账掩盖了两个问题。仅凭这份样例无法判定具体的代码根因。逐键配对借鉴了牛顿研究相互作用的思路，每个事件应入账一次的要求来自待核验的业务命题。
 
-主代理对照原始证据核验报告，再将结果按方法 ID 放入 `verified`。每条报告使用三个非空字符串。主代理可以额外记录实际执行者 `worker`。下面是一条已核验结果的写法。
+### 跨轮核验与失败恢复
+
+1. 开始核验时，在 `investigation.evidence_version` 标明本次输入的实际版本，例如代码提交号、不可变的数据快照编号，或包含未提交修改的文件版本。脚本不会读取业务文件来推断版本。
+2. 保存输出的 `review_state` 和 `reserved`，下次与相同的命题、范围、材料和方法一起传回。先核对原生路径和实际结果。报告在待验期间由 `awaiting_review` 持有，不能因代理消失而重派。
+3. 按方法 ID 将已核验的报告放入 `verified`，附上真实 `worker` 及对应 `review_state.checks[方法 ID].attempt`。首次尝试的编号默认为 1，重试务必传入新编号。只有规划器明确给出的 `primary_check` 才能填 `primary`。原报告及归属必须保留，不得静默改写。
+4. 失败时先用 `failed` 结清该次尝试，再决定原代理补做、换人或由主代理接手。重试后不能接受迟到的旧报告。换命题、范围、方法要求或材料版本时，清空旧报告并开启新核验，把已使用路径列入 `agents`。
+
+以下为写入 `verified` 的单条示例。
 
 ```json
 {
@@ -214,7 +235,8 @@ python3 -B scripts/plan_dispatch.py --methods event-integrity
     "verdict": "refutes",
     "evidence": "seq 1–11 按事件去重后，evt-a、evt-b、evt-c 分别有 1、2、0 笔提交。",
     "challenge": "总计 3 笔，但 evt-b 的多记和 evt-c 的漏记相抵。账本完整性是这一结论的前提。",
-    "worker": "newton"
+    "worker": "newton",
+    "attempt": 1
   }
 }
 ```
@@ -229,7 +251,11 @@ python3 -B scripts/plan_dispatch.py --methods event-integrity
 | `inconclusive` | 没有反例，但至少一项证据不足。列出能区分剩余解释的最小补充观测。 |
 | `supported_in_scope` | 所有核验均为 `supports`。只报告给定范围内的支持证据和局限。 |
 
-`assessment.checks` 分开列出方法来源和实际报告。换命题、时间窗口或证据版本时，重新核验。不要照搬旧结论。
+`assessment.checks` 分开列出方法来源和实际报告。`assessment.distinct_evidence_texts` 统计忽略大小写和空白差异后的证据文本数。多份报告引用同一份原始材料可以合理，但重复文字不能证明独立性。请检查 `warnings` 中的 `duplicate_evidence` 和 `same_challenge`。
+
+独立报告收齐后，遇到冲突或重复证据时，`assessment.cross_review` 最多给出一对互查建议，优先选取已经参与的互补方法。主代理复现最小反例或向实际执行者提出定向疑问，单独记录复核结论。建议本身不调用原生工具，也不会额外创建代理。
+
+**兼容与可信范围**　旧版未提供证据版本的快照仍可使用，会提示 `evidence_version_unset`。旧报告缺少连续核验记录时会提示 `legacy_snapshot`。若只剩已耗用的代号，无法恢复报告归属，全体支持也会降为 `inconclusive`。旧版不能用裸 `primary` 代替接手记录。核验状态依靠主代理保留，指纹只能帮助识别误用与变更，无法独立证明来源真实性或发现没有更新版本号的文件变化。
 
 ### 维护画像
 

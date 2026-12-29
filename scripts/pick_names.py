@@ -85,6 +85,10 @@ def methods(profiles: dict, topic: str | None = None) -> dict:
                     "challenge": check["challenge"],
                     "source": work["source"],
                 }
+                if "limit" in check:
+                    result[check["id"]]["limit"] = check["limit"]
+                if "complement" in check:
+                    result[check["id"]]["complement"] = check["complement"]
     return result
 
 
@@ -122,8 +126,16 @@ def load_profiles(path: Path = PROFILE_FILE) -> dict:
             if "check" in work:
                 check = work["check"]
                 keys = {"id", "question", "evidence", "challenge"}
-                if not isinstance(check, dict) or check.keys() != keys or not all(_text(check, k) for k in keys):
+                if (
+                    not isinstance(check, dict)
+                    or not keys <= check.keys() <= keys | {"limit", "complement"}
+                    or not all(_text(check, k) for k in check)
+                ):
                     raise ValueError(f"incomplete check for {code}")
+                if "complement" in check and (
+                    not is_tag(check["complement"]) or check["complement"] == check["id"]
+                ):
+                    raise ValueError(f"invalid complementary method for {code}")
                 if check["id"] not in tags or check["id"] in all_tags:
                     raise ValueError(f"check ID must be a unique specialty tag for {code}")
                 check_ids.add(check["id"])
@@ -134,6 +146,23 @@ def load_profiles(path: Path = PROFILE_FILE) -> dict:
                 by_tag[tag] = work
         profiles[code] = {**entry, "specialties": by_tag}
     return profiles
+
+
+def extend_matching(task, candidates: dict, owner: dict, blocked: Collection[str] = ()) -> bool:
+    """Try adding one task. A failed search leaves all existing matches intact."""
+    seen = set(blocked)
+
+    def match(key):
+        for name in candidates[key]:
+            if name in seen:
+                continue
+            seen.add(name)
+            if name not in owner or match(owner[name]):
+                owner[name] = key
+                return True
+        return False
+
+    return match(task)
 
 
 def assign_names(
@@ -150,37 +179,30 @@ def assign_names(
     if len(specialties) > available:
         raise ValueError(f"requested {len(specialties)} names, but only {available} names available")
     order = pick_names(available, excluded)
-    # Keep a queued task's only specialist for it when equally good alternatives
-    # exist. A stable sort preserves the random draw within each group.
+    # A stable sort keeps fallback draws random within each group.
     scarce = set()
     for tag in set(upcoming):
         options = [name for name in order if tag in profiles.get(name, {}).get("specialties", ())]
         if len(options) == 1:
             scarce.add(options[0])
     order.sort(key=lambda name: name in scarce)
-    candidates = [
-        [name for name in order if tag and tag in profiles.get(name, {}).get("specialties", [])]
-        for tag in specialties
-    ]
+    candidates = {
+        i: [name for name in order if tag and tag in profiles.get(name, {}).get("specialties", [])]
+        for i, tag in enumerate(specialties)
+    }
     owner = {}
-
-    def match(task: int, seen: set[str]) -> bool:
-        # Move a flexible match if it would take another task's only specialist.
-        for name in candidates[task]:
-            if name in seen:
-                continue
-            seen.add(name)
-            if name not in owner or match(owner[name], seen):
-                owner[name] = task
-                return True
-        return False
-
     # Randomize demand as well as supply. Two tasks may share just one specialist.
-    task_order = [i for i, options in enumerate(candidates) if options]
+    task_order = [i for i, options in candidates.items() if options]
     if len(task_order) > 1:
         secrets.SystemRandom().shuffle(task_order)
+    # First maximize coverage without scarce workers. Each later augmentation
+    # keeps the occupied workers matched and adds exactly one new worker.
     for task in task_order:
-        match(task, set())
+        extend_matching(task, candidates, owner, scarce)
+    if scarce:
+        for task in task_order:
+            if task not in owner.values():
+                extend_matching(task, candidates, owner)
     matched = {task: name for name, task in owner.items()}
     remaining = iter(name for name in order if name not in owner)
     return [matched[i] if i in matched else next(remaining) for i in range(len(specialties))]

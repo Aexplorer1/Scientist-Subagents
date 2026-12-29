@@ -1,0 +1,31 @@
+{
+  "free_slots": 3,
+  "agents": [],
+  "parent_path": "/root",
+  "constraints": "只做代码阅读和内存快照回放，不改文件，不实际派发样例中的 A、B、C。报告附源码位置和预期与实测差异。",
+  "investigation": {
+    "claim": "已确认未发送的任务遇到另一个分支的同名代理时，仍能恢复执行，依赖它的任务不会提前放行。",
+    "scope": "两空位。A 和 B 各自就绪，B 计划写 dst。C 依赖 A、B 并读取 dst/x。A 的原生请求被明确拒绝，B 确定没有发送。列表刷新后发现另一分支使用了 B 的代号。对照同一完整路径、非同名路径和启动状态未知三种情况。",
+    "evidence_version": "dispatch-recovery-example-v1",
+    "reads": ["scripts/plan_dispatch.py", "scripts/pick_names.py", "scripts/review_state.py", "references/scientists.json", "SKILL.md"],
+    "checks": ["path-witness", "phase-overlap", "missing-compensation"],
+    "focus": {
+      "path-witness": {
+        "question": "从 A 被拒到 C 可执行，哪些快照使依赖条件全部成立？",
+        "evidence": "列出每一步 action、仍未核验的任务和 C 的阻塞原因。",
+        "challenge": "先只提交 A 的核验结果，检查 C 是否仍等待 B。"
+      },
+      "phase-overlap": {
+        "question": "释放一个名额后，B 的任务绑定和写入范围分别在何时释放？",
+        "method": "只改变 B 被确认未发的时点，对照每轮可用席位与 dst 的所有者。",
+        "evidence": "列出时序、每轮预计派发数、待验状态及 dst 的占用者。",
+        "challenge": "保留未知启动状态并只改变 free_slots，检查是否意外放开写入。"
+      },
+      "missing-compensation": {
+        "question": "撤销未提交的提案时，是否错误释放了另一个分支已占用的名字？",
+        "evidence": "列出两个完整路径、每轮 reserved 映射与被明确拒绝的名字。",
+        "challenge": "用完全相同的目标路径重放，确认无法仅凭 unsent 回收名字。"
+      }
+    }
+  }
+}

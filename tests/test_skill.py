@@ -344,7 +344,7 @@ class EnvironmentTests(unittest.TestCase):
     def test_incomplete_or_invalid_planning_package(self):
         with tempfile.TemporaryDirectory() as directory:
             install = Path(directory) / "skill with spaces"
-            required = ("scripts/pick_names.py", "scripts/plan_dispatch.py", "references/scientists.json")
+            required = ("scripts/pick_names.py", "scripts/plan_dispatch.py", "scripts/review_state.py", "references/scientists.json")
             for relative in ("SKILL.md", "README.md", "agents/openai.yaml", "scripts/check_environment.py", *required):
                 (install / relative).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / relative, install / relative)

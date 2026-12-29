@@ -93,10 +93,12 @@ class ProfileMethodTests(unittest.TestCase):
 
     def test_regular_dispatch_only_injects_the_chosen_method_within_scope(self):
         ordinary = json.loads((ROOT / "references/example-plan.json").read_text(encoding="utf-8"))
+        # Give the untagged fallback a seat even when an exact match is queued.
+        ordinary["free_slots"] = 3
         ordinary["tasks"][0]["specialty"] = "paired-records"
         ordinary["tasks"][1]["specialty"] = "unknown"
-        jobs = plan_dispatch.plan_wave(ordinary, PROFILES)["assignments"]
-        chosen, fallback = jobs[0]["spawn_agent"], jobs[1]["spawn_agent"]
+        jobs = {item["id"]: item for item in plan_dispatch.plan_wave(ordinary, PROFILES)["assignments"]}
+        chosen, fallback = jobs["engine"]["spawn_agent"], jobs["cases"]["spawn_agent"]
         self.assertEqual(set(chosen), {"task_name", "message"})
         self.assertEqual(chosen["task_name"], "newton")
         self.assertIn("Edit only src/retry.py", chosen["message"])
@@ -105,7 +107,7 @@ class ProfileMethodTests(unittest.TestCase):
         self.assertNotIn(METHODS["noise-floor"]["question"], chosen["message"])
         self.assertNotIn("Working style", fallback["message"])
         self.assertNotIn("Suggested method", fallback["message"])
-        self.assertIsNone(jobs[1]["basis"])
+        self.assertIsNone(jobs["cases"]["basis"])
 
     def test_discovery_is_read_only_and_does_not_require_a_snapshot(self):
         methods = json.loads(run_cli("--methods").stdout)

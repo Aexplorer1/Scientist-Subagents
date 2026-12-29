@@ -43,7 +43,7 @@ def inspect_features(output: str) -> dict[str, bool]:
 def check_package(root: Path) -> bool:
     missing = False
     for relative in (
-        "SKILL.md", "agents/openai.yaml", "scripts/pick_names.py", "scripts/plan_dispatch.py",
+        "SKILL.md", "agents/openai.yaml", "scripts/pick_names.py", "scripts/plan_dispatch.py", "scripts/review_state.py",
         "references/scientists.json", "README.md",
     ):
         exists = (root / relative).is_file()

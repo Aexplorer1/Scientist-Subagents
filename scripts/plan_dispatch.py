@@ -6,36 +6,45 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import secrets
 import sys
 import unicodedata
+from copy import deepcopy
 from graphlib import CycleError, TopologicalSorter
+from itertools import combinations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 if __name__ == "__main__" and not __package__:
     # Resolve only the packaged helper, including when launched via a symlink with -I.
     sys.dont_write_bytecode = True
-    helper = Path(__file__).resolve().with_name("pick_names.py")
-    if not helper.is_file():
-        print("error: missing scripts/pick_names.py", file=sys.stderr)
-        raise SystemExit(2)
-    sys.path.insert(0, str(helper.parent))
+    folder = Path(__file__).resolve().parent
+    for module in ("pick_names.py", "review_state.py"):
+        if not (folder / module).is_file():
+            print(f"error: missing scripts/{module}", file=sys.stderr)
+            raise SystemExit(2)
+    sys.path.insert(0, str(folder))
     try:
         import pick_names
+        import review_state
     except (OSError, ImportError, SyntaxError, NameError, RuntimeError) as error:
-        print(f"error: cannot load scripts/pick_names.py ({type(error).__name__})", file=sys.stderr)
+        print(f"error: cannot load planning helpers ({type(error).__name__})", file=sys.stderr)
         raise SystemExit(2) from None
 elif __package__:
-    from . import pick_names
+    from . import pick_names, review_state
 else:
     import pick_names
+    import review_state
 
 
+PlanError = review_state.PlanError
 PLAN_FIELDS = {
     "tasks",
     "investigation",
     "free_slots",
     "agents",
     "reserved",
+    "review_state",
+    "parent_path",
     "unsent",
     "verified",
     "running",
@@ -44,10 +53,6 @@ PLAN_FIELDS = {
 }
 REQUIRED = ("id", "role", "objective", "deliverable", "verify")
 TASK_FIELDS = {*REQUIRED, "scope", "constraints", "reads", "writes", "needs", "specialty"}
-
-
-class PlanError(ValueError):
-    """A plan violates the dispatch contract."""
 
 
 def strings(value: object, field: str) -> list[str]:
@@ -130,7 +135,9 @@ def task_depths(tasks: dict) -> dict[str, int]:
     return depth
 
 
-def reservations(snapshot: dict, tasks: dict, running: dict, failed: dict, verified: dict) -> tuple[dict, dict]:
+def reservations(
+    snapshot: dict, tasks: dict, running: dict, failed: dict, verified: dict
+) -> tuple[dict, dict, set]:
     """Carry a name-to-task binding until the parent accepts or rejects the result."""
     records = snapshot.get("reserved", {})
     if not isinstance(records, dict) or records.keys() - set(pick_names.NAMES):
@@ -143,8 +150,15 @@ def reservations(snapshot: dict, tasks: dict, running: dict, failed: dict, verif
                 raise PlanError("invalid or duplicate reserved task")
             bound[key] = name
 
+    parent = snapshot.get("parent_path", "/root")
+
+    def canonical(path):
+        return path if path.startswith("/") else f"{parent}/{path}"
+
     for key, path in (running | failed).items():
         name = path.rsplit("/", 1)[-1]
+        if canonical(path) != f"{parent}/{name}":
+            raise PlanError("worker path does not match parent_path")
         if name not in pick_names.NAMES or bound.get(key, name) != name or reserved.get(name) not in (None, key):
             raise PlanError("worker identities conflict with the reserved tasks")
         reserved[name] = key
@@ -153,34 +167,59 @@ def reservations(snapshot: dict, tasks: dict, running: dict, failed: dict, verif
     if not isinstance(agents, list):
         raise PlanError("supply agents from list_agents, using [] for an empty session")
     known = set()
+    direct = set()
+    busy = set()
     for item in agents:
         path = item.get("agent_name") if isinstance(item, dict) else item
         if not isinstance(path, str) or not path.strip():
             raise PlanError("agents must contain task paths or native agent_name entries")
-        for part in path.strip().casefold().split("/"):
+        normalized = canonical(path.strip().casefold())
+        if normalized.startswith(parent + "/"):
+            child = normalized[len(parent) + 1 :].split("/")[0]
+            direct.add(child)
+            if (
+                isinstance(item, dict)
+                and normalized == f"{parent}/{child}"
+                and item.get("agent_status") in ("running", "pending_init")
+            ):
+                busy.add(child)
+        for part in normalized.split("/"):
             if part in pick_names.NAMES:
                 known.add(part)
                 reserved.setdefault(part, None)
+    receipts = snapshot.get("review_state", {}).get("checks", {})
+    for key, name in bound.items():
+        phase = receipts.get(key, {}).get("phase")
+        if name in busy and key in verified and phase != "verified":
+            raise PlanError(f"{key} is still running in the native list. Refresh status before verification")
+        if name in busy and key in failed and phase == "running":
+            raise PlanError(f"{key} is still running. Confirm it stopped before marking it failed")
     # A rejected call consumes its name. Only later proposals that never reached
     # the host may be released. Absence from list_agents alone proves nothing.
+    released = set()
     for key in strings(snapshot.get("unsent", []), "unsent"):
         if (
             key not in bound
             or key in running
             or key in failed
             or key in verified
-            or bound[key] in known
-            or bound[key] not in reserved
+            or bound[key] in direct
+            or key in released
         ):
             raise PlanError("unsent must identify untouched proposals, never attempted or known workers")
-        del reserved[bound[key]]
+        released.add(key)
+        if bound[key] in known:
+            # An unrelated branch keeps the name, but never owned this task.
+            reserved[bound[key]] = None
+        else:
+            del reserved[bound[key]]
     review = {}
     for name, key in reserved.items():
         if key in verified or key in failed:
             reserved[name] = None
         elif key is not None and key not in running:
             review[key] = name
-    return reserved, review
+    return reserved, review, direct
 
 
 def assignment(task: dict, name: str, profile: dict, verified: dict, constraints: str, *, inquiry=False) -> dict:
@@ -213,6 +252,8 @@ def assignment(task: dict, name: str, profile: dict, verified: dict, constraints
                         "Challenge the conclusion: " + check["challenge"],
                     ]
                 )
+                if check.get("limit"):
+                    lines.append("Limit of this method: " + check["limit"])
         basis = {
             "scientist": profile["name"],
             "field": work["field"],
@@ -238,6 +279,8 @@ def ready_tasks(tasks: dict, verified: dict, active: dict, failed: dict) -> tupl
     if any(conflicts(tasks[a], tasks[b]) for a in active for b in active if a != b):
         raise PlanError("unfinished tasks have conflicting ownership; reconcile before dispatch")
 
+    if any(writes_overlap(tasks[a], tasks[b]) for a in failed for b in active):
+        raise PlanError("unfinished work conflicts with possible writes from a stopped worker")
     deferred = {key: {"reason": "failed"} for key in failed}
     ready = []
     for key, task in tasks.items():
@@ -255,10 +298,18 @@ def ready_tasks(tasks: dict, verified: dict, active: dict, failed: dict) -> tupl
     return ready, deferred
 
 
-def investigation_tasks(request: dict, methods: dict) -> list[dict]:
-    """Turn a claim into independent read-only checks, keeping the method stable across retries."""
-    if not isinstance(request, dict) or request.keys() - {"claim", "checks", "reads", "scope", "fork_turns"}:
-        raise PlanError("investigation accepts only claim, checks, reads, scope and optional fork_turns")
+def investigation_methods(request: dict, profiles: dict) -> dict:
+    """Adapt questions to the engineering case without changing access or attribution."""
+    if not isinstance(request, dict) or request.keys() - {
+        "claim",
+        "checks",
+        "reads",
+        "scope",
+        "fork_turns",
+        "evidence_version",
+        "focus",
+    }:
+        raise PlanError("invalid investigation fields")
     if "fork_turns" in request and request["fork_turns"] != "none":
         raise PlanError("omit fork_turns for host defaults or request a fresh context with 'none'")
     claim = request.get("claim")
@@ -267,17 +318,40 @@ def investigation_tasks(request: dict, methods: dict) -> list[dict]:
     keys = strings(request.get("checks"), "checks")
     if len(keys) < 2 or len(keys) != len(set(keys)):
         raise PlanError("select at least two different check IDs")
+    methods = pick_names.methods(profiles)
     if set(keys) - methods.keys():
         raise PlanError("unknown check ID. Use --methods to list the available checks")
+    focus = request.get("focus", {})
+    if not isinstance(focus, dict) or focus.keys() - set(keys):
+        raise PlanError("focus must be keyed by selected check IDs")
+    for key, detail in focus.items():
+        if (
+            not isinstance(detail, dict)
+            or not detail
+            or detail.keys() - {"question", "method", "evidence", "challenge"}
+            or not all(
+                isinstance(value, str) and value.strip() and value.splitlines() == [value]
+                for value in detail.values()
+            )
+        ):
+            raise PlanError(f"invalid engineering focus for {key}")
+        methods[key].update(detail)
+    return methods
+
+
+def investigation_tasks(request: dict, methods: dict) -> list[dict]:
+    """Turn a claim into independent read-only checks, keeping the method stable across retries."""
+    claim = request["claim"]
     tasks = []
-    for key in keys:
+    for key in request["checks"]:
         check = methods[key]
+        limit = " Limit of this method: " + check["limit"] if check.get("limit") else ""
         # The question belongs to the task. An unavailable scientist must not erase it.
         tasks.append(
             {
                 "id": key,
                 "specialty": key,
-                "role": "Independent evidence reviewer",
+                "role": f"Independent reviewer ({key})",
                 "objective": f"Assess this claim within the given scope: {claim}\nQuestion: {check['question']}",
                 "reads": request.get("reads"),
                 "scope": request.get("scope", ""),
@@ -285,7 +359,7 @@ def investigation_tasks(request: dict, methods: dict) -> list[dict]:
                 "deliverable": check["evidence"] + " Return one JSON object with three nonempty string fields. "
                 "Use verdict (supports, refutes or inconclusive), evidence (with locations) "
                 "and challenge (countercheck outcome or limit).",
-                "verify": check["method"] + " " + check["challenge"],
+                "verify": check["method"] + " " + check["challenge"] + limit,
             }
         )
     return tasks
@@ -300,13 +374,15 @@ def assess(request: dict, findings: dict, methods: dict) -> dict:
         fields = {"verdict", "evidence", "challenge"}
         if (
             not isinstance(record, dict)
-            or record.keys() - {"worker"} != fields
+            or record.keys() - {"worker", "attempt"} != fields
             or not all(isinstance(record[k], str) and record[k].strip() for k in fields)
             or record["verdict"] not in groups
         ):
             raise PlanError(f"{key} needs a verdict (supports, refutes or inconclusive), evidence and challenge")
         if "worker" in record and record["worker"] not in (*pick_names.NAMES, "primary"):
             raise PlanError("record the actual worker codename or primary")
+        if "attempt" in record and (type(record["attempt"]) is not int or record["attempt"] < 1):
+            raise PlanError("attempt must be a positive integer")
         groups[record["verdict"]].append(key)
 
     pending = [key for key in request["checks"] if key not in findings]
@@ -329,6 +405,9 @@ def assess(request: dict, findings: dict, methods: dict) -> dict:
     checks = {
         key: {
             "question": methods[key]["question"],
+            "focus_fields": sorted(request.get("focus", {}).get(key, {})),
+            "limit": methods[key].get("limit"),
+            "complement": methods[key].get("complement"),
             "method_origin": methods[key]["codename"],
             "method_source": methods[key]["source"],
             "finding": findings.get(key),
@@ -351,34 +430,33 @@ def plan_wave(snapshot: dict, profiles: dict) -> dict:
     """Choose compatible tasks first. Assign identities only for the current wave."""
     if not isinstance(snapshot, dict) or snapshot.keys() - PLAN_FIELDS:
         raise PlanError("invalid plan or unknown plan field")
+    parent = snapshot.get("parent_path", "/root")
+    if not isinstance(parent, str) or not re.fullmatch("/root(?:/[a-z0-9_]+)*", parent):
+        raise PlanError("parent_path must be a canonical agent path")
     if "investigation" not in snapshot:
+        if "review_state" in snapshot:
+            raise PlanError("review_state applies only to investigations")
         return _plan_tasks(snapshot, profiles)
+    snapshot = deepcopy(snapshot)
     if "tasks" in snapshot:
         raise PlanError("provide either tasks or investigation")
     request = snapshot["investigation"]
-    methods = pick_names.methods(profiles)
+    methods = investigation_methods(request, profiles)
     items = investigation_tasks(request, methods)
     findings = snapshot.get("verified", {})
     assessment = assess(request, findings, methods)
-    # The parent may record the actual reporter. A historical method's author
-    # is never an implicit worker, especially after a fallback or retry.
-    records = snapshot.get("reserved", {})
-    if not isinstance(records, dict):
-        raise PlanError("reserved must be an object")
-    records = records.copy()
-    reported = set()
-    for key, report in findings.items():
-        worker = report.get("worker")
-        if worker and worker != "primary":
-            if worker in reported or records.get(worker) not in (None, key):
-                raise PlanError("a reported worker conflicts with another assignment")
-            reported.add(worker)
-            records[worker] = key
+    records, state = review_state.prepare(snapshot, items, assessment, pick_names.NAMES)
     # Keep peer results out of worker messages. The ordinary scheduler only needs completed IDs.
     snapshot = dict(
         snapshot, tasks=items, reserved=records, verified={k: v["evidence"] for k, v in findings.items()}
     )
-    result = _plan_tasks(snapshot, profiles, inquiry=True)
+    local = {
+        key: "primary"
+        for key, entry in state["checks"].items()
+        if entry["worker"] == "primary" and entry["phase"] != "verified"
+    }
+    result = _plan_tasks(snapshot, profiles, state=state, local=local)
+    assessment["cross_review"] = review_state.cross_review(assessment, methods)
     result["assessment"] = assessment
     if result["action"] == "primary":
         item = next(t for t in items if t["id"] == result["primary"])
@@ -390,7 +468,113 @@ def plan_wave(snapshot: dict, profiles: dict) -> dict:
     return result
 
 
-def _plan_tasks(snapshot: dict, profiles: dict, *, inquiry: bool = False) -> dict:
+# Up to 4,095 nonempty subsets. Larger conflict graphs use a bounded greedy pass.
+EXACT_LIMIT = 12
+
+
+def compatible_group(order, neighbors, depth, candidates, limit):
+    """Maximize useful seats, then chain depth and exact coverage among equal priorities."""
+
+    def score(group):
+        owner = {}
+        for key in group:
+            pick_names.extend_matching(key, candidates, owner)
+        return len(group), tuple(depth[k] for k in group), len(owner)
+
+    if len(order) <= EXACT_LIMIT and any(neighbors.values()):
+        # Including a task removes all its neighbors. Prune branches that cannot
+        # fill the current best group or improve on the unconstrained bound.
+        width = min(limit, len(order))
+        upper = (width, tuple(depth[k] for k in order[:width]), min(width, score(order)[2]))
+        best, best_score = [], (0, (), 0)
+
+        def search(group, remaining):
+            nonlocal best, best_score
+            if best_score == upper or len(group) + len(remaining) < len(best):
+                return
+            if len(group) == width or not remaining:
+                quality = score(group)
+                if quality > best_score:
+                    best, best_score = group, quality
+                return
+            first, rest = remaining[0], remaining[1:]
+            search(group + [first], [k for k in rest if k not in neighbors[first]])
+            search(group, rest)
+
+        search([], order)
+        return best
+
+    # Re-evaluate contention after each choice. For a conflict-free tier,
+    # augment the matching before filling the rest of its seats with generalists.
+    left = set(order)
+    chosen = []
+    owner = {}
+    while left and len(chosen) < limit:
+        rank = {k: (len(neighbors[k] & left), -depth[k]) for k in left}
+        best = min(rank.values())
+        peers = [k for k in order if rank.get(k) == best]
+        key = next((k for k in peers if pick_names.extend_matching(k, candidates, owner)), peers[0])
+        chosen.append(key)
+        left.remove(key)
+        left.difference_update(neighbors[key])
+    return chosen
+
+
+def choose_wave(ready, tasks, depth, slots, active, profiles, reserved, deferred, *, inquiry=False):
+    if not ready:
+        return [], False
+    neighbors = {k: set() for k in ready}
+    for a, b in combinations(ready, 2):
+        if conflicts(tasks[a], tasks[b]):
+            neighbors[a].add(b)
+            neighbors[b].add(a)
+    serial = not active and all(len(edges) == len(ready) - 1 for edges in neighbors.values())
+    limit = 1 if serial else slots
+    order = sorted(ready, key=lambda k: (-depth[k], len(neighbors[k])))
+    if not limit:
+        chosen = []
+    elif serial:
+        chosen = order[:1]
+    elif inquiry:
+        # These are explicitly ordered, read-only checks. A missing namesake
+        # never postpones a requested method or changes its evidence contract.
+        chosen = order[:limit]
+    elif not any(neighbors.values()) and len(ready) <= limit:
+        chosen = order
+    else:
+        available = [name for name in pick_names.NAMES if name not in reserved]
+        candidates = {
+            k: [
+                name
+                for name in available
+                if tasks[k].get("specialty") in profiles.get(name, {}).get("specialties", {})
+            ]
+            for k in ready
+        }
+        # Only interchangeable tasks competing for the same specialty change order.
+        if len(order) > limit:
+            equivalent = {}
+            for index, key in enumerate(order):
+                if candidates[key]:
+                    tier = (depth[key], tasks[key]["specialty"], frozenset(neighbors[key]))
+                    equivalent.setdefault(tier, []).append(index)
+            for positions in equivalent.values():
+                if len(positions) > 1:
+                    peers = [order[i] for i in positions]
+                    secrets.SystemRandom().shuffle(peers)
+                    for i, key in zip(positions, peers):
+                        order[i] = key
+        chosen = compatible_group(order, neighbors, depth, candidates, limit)
+    for key in ready:
+        if key in chosen:
+            continue
+        owners = [k for k in chosen if k in neighbors[key]]
+        deferred[key] = {"reason": "ownership", "tasks": owners} if owners else {"reason": "capacity"}
+    return chosen, serial
+
+
+def _plan_tasks(snapshot: dict, profiles: dict, *, state: dict | None = None, local: dict | None = None) -> dict:
+    inquiry = state is not None
     slots = snapshot.get("free_slots")
     if type(slots) is not int or slots < 0:
         raise PlanError("free_slots must be the current nonnegative number of free worker slots")
@@ -401,31 +585,18 @@ def _plan_tasks(snapshot: dict, profiles: dict, *, inquiry: bool = False) -> dic
     depth = task_depths(tasks)
     verified, running, failed = (snapshot.get(field, {}) for field in ("verified", "running", "failed"))
     seen = set()
-    for state in (verified, running, failed):
-        if not isinstance(state, dict) or state.keys() - tasks.keys() or seen.intersection(state):
+    for progress in (verified, running, failed):
+        if not isinstance(progress, dict) or progress.keys() - tasks.keys() or seen.intersection(progress):
             raise PlanError("verified, running and failed must refer to disjoint, known task IDs")
-        if not all(isinstance(v, str) and v.strip() for v in state.values()):
+        if not all(isinstance(v, str) and v.strip() for v in progress.values()):
             raise PlanError("provide a verified handoff or a canonical worker path for each task state")
-        seen.update(state)
-    reserved, review = reservations(snapshot, tasks, running, failed, verified)
+        seen.update(progress)
+    reserved, review, seen_workers = reservations(snapshot, tasks, running, failed, verified)
+    review.update(local or {})
     active = running | review
     ready, deferred = ready_tasks(tasks, verified, active, failed)
 
-    # Prefer less contested work, then longer chains. Input order breaks ties.
-    neighbors = {a: {b for b in ready if a != b and conflicts(tasks[a], tasks[b])} for a in ready}
-    ordered = sorted(ready, key=lambda k: (len(neighbors[k]), -depth[k]))
-    # If even the least contested task conflicts with every other one, no pair can run together.
-    serial = bool(ordered) and not active and len(neighbors[ordered[0]]) == len(ordered) - 1
-    limit = 1 if serial else slots
-    chosen = []
-    for key in ordered:
-        owners = [k for k in chosen if k in neighbors[key]]
-        if owners:
-            deferred[key] = {"reason": "ownership", "tasks": owners}
-        elif len(chosen) >= limit:
-            deferred[key] = {"reason": "capacity"}
-        else:
-            chosen.append(key)
+    chosen, serial = choose_wave(ready, tasks, depth, slots, active, profiles, reserved, deferred, inquiry=inquiry)
 
     result = {"assignments": [], "deferred": deferred, "awaiting_review": review}
     if len(verified) == len(tasks):
@@ -457,6 +628,8 @@ def _plan_tasks(snapshot: dict, profiles: dict, *, inquiry: bool = False) -> dic
         ]
         reserved.update(zip(names, chosen))
     result["reserved"] = reserved
+    if state is not None:
+        review_state.update(snapshot, state, result, seen_workers)
     return result
 
 
