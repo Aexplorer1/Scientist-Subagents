@@ -11,6 +11,8 @@
         "method": "先确认业务约定的对应关系，再按同一标识把两端记录配对，保留未配对项。",
         "check": {
           "id": "paired-records",
+          "requires": "能关联同一对象的两端记录、预期配对关系，以及各自覆盖的时间范围。",
+          "cues": ["对账", "漏账", "多记少记", "多扣钱", "第二笔扣款", "漏发奖励", "发了两份", "重复入账", "每笔…到账", "重复记账", "重复扣款", "到账了吗", "都到账", "逐键配对", "reconcile records", "reconcile payments", "double charge", "duplicate credits", "missing payments", "漏记", "漏单", "每笔…入账", "每个…入账", "一笔…扣了两次", "一笔…扣两次", "对不上账", "duplicate charges", "missing credits", "each…credited once"],
           "question": "总量一致时，是否仍有某个对象重复而另一个遗漏？",
           "evidence": "给出逐键两端计数与差额，分别列出缺失、重复和孤立记录。",
           "challenge": "检查一对方向相反、合计恰好抵消的差额。合法的一对多关系应按约定倍率另算。",
@@ -32,6 +34,8 @@
         "method": "区分设备时钟、服务端时间与单调计时，用同一请求的因果关系约束先后顺序。",
         "check": {
           "id": "clock-order",
+          "requires": "带时钟来源的时间戳，以及能约束先后的请求标识、因果事件或时钟偏差范围。",
+          "cues": ["时钟偏差", "时钟偏移", "跨端时间", "时间戳顺序", "时钟漂移", "clock skew", "clock drift", "timestamp order", "cross-service ordering", "时间戳…先后", "哪个服务…先发生", "order…timestamps"],
           "question": "跨端时间戳能证明先后关系，还是只能给出一个可能的时间区间？",
           "evidence": "列出时间来源、单位、偏移误差、可证实的先后边和无法排序的事件对。",
           "challenge": "把时钟偏移推到允许的两端。如果顺序可以颠倒，撤回仅靠时间戳得到的因果判断。",
@@ -53,6 +57,8 @@
         "method": "从两个独立模型推导同一可测量结果，统一单位、边界和时间窗口后比较。",
         "check": {
           "id": "independent-estimates",
+          "requires": "同一目标量的单位和时间窗，以及两条可追溯到原始输入的估算路径。",
+          "cues": ["交叉估算", "独立估算", "独立推导", "两种方法估算", "独立复算", "independent estimate", "independent estimates", "independent derivation"],
           "question": "用另一条独立的推导路径，能否得到相同的关键数值？",
           "evidence": "列出两条推导的原始输入、物理量或业务单位、预测区间和差值。",
           "challenge": "查找两个结果是否复用了同一上游计数或假设。共用同一错误输入的吻合不能算独立验证。",
@@ -74,6 +80,9 @@
         "method": "固定工作负载形态与其他条件，比较多档输入规模下的耗时或资源倍率。",
         "check": {
           "id": "scaling-curve",
+          "requires": "工作负载形态一致、输入规模不同的多组读数及重复次数。",
+          "cues": ["增长曲线", "输入翻倍", "数据量翻倍", "时间复杂度", "规模增长", "越大越慢", "scaling curve", "time complexity", "double the input", "input size doubles", "数据量…耗时", "翻一倍…多久", "runtime…input size"],
+          "artifacts": ["增长曲线", "scaling curve"],
           "question": "输入翻倍时，成本接近不变、翻倍、四倍，还是出现了转折？",
           "evidence": "给出规模、重复次数、代表值与相邻倍率表，标出测量范围及候选增长规律。",
           "challenge": "用未参与拟合的一档规模检验预测，排除预热与固定开销。缺少多档数据时不外推复杂度。",
@@ -95,6 +104,8 @@
         "method": "找出最小记账或计时单位，比较边界两侧和边界点，分别计算先取整与后取整。",
         "check": {
           "id": "rounding-boundary",
+          "requires": "最小单位、取整规则及边界附近能逐笔复算的原值。",
+          "cues": ["四舍五入", "舍入", "取整", "舍去小数", "差一分钱", "rounding", "round off", "decimal precision", "off by a cent"],
           "question": "单位换算、分批或取整的先后次序改变了最终结果吗？",
           "evidence": "给出最小步长、舍入规则、边界下方与上方的样例，以及逐笔和汇总差额。",
           "challenge": "把总量拆成多笔后再合并，检查误差是否随笔数累积，并核对负值或退款的取整规则。",
@@ -116,6 +127,9 @@
         "method": "从规范建立允许状态和禁止状态的矩阵，对照实现的入口条件与退出条件。",
         "check": {
           "id": "allowed-transitions",
+          "requires": "规定允许行为的契约，以及入口、前置状态和实际转换记录或实现。",
+          "cues": ["状态转换表", "允许的转移", "非法状态", "非法跳转", "状态转移矩阵", "禁止的转移", "终态还能", "allowed transitions", "invalid transitions", "transition matrix", "forbidden transitions", "终态…跳回", "状态…允许跳转", "transition…allowed"],
+          "artifacts": ["状态转换表", "状态转移矩阵", "transition matrix"],
           "question": "有哪些按约定不应出现的转换，却能从某个入口触发？",
           "evidence": "给出起点、事件、守卫条件、预期终点和实际行为的矩阵，列出空白与冲突。",
           "challenge": "从终态发起一次迟到或重复事件，检查是否会跳过必要条件。未规定的转换应标为待确认。",
@@ -137,6 +151,8 @@
         "method": "从每个已声明可逆的操作推导逆操作或补偿条件，再检索真实执行证据。",
         "check": {
           "id": "missing-compensation",
+          "requires": "已生效的操作、失败切点、按约定需要撤销的部分和可检查的最终状态。",
+          "cues": ["失败回滚", "失败后回滚", "回滚路径", "失败补偿", "补偿逻辑", "资源泄漏", "回滚是否", "回滚机制", "rollback", "compensating action", "resource leak", "失败后…释放", "中断后…回滚", "异常…回收", "release…on failure"],
           "question": "已完成的步骤在后续失败时，是否存在对应的释放、冲正或补偿路径？",
           "evidence": "给出正向动作、失败切点、预期补偿、实际痕迹以及最终残留的资源清单。",
           "challenge": "在正向动作已生效但确认尚未写回的位置推演中断与重试。区分约定不可逆和实际漏补偿。",
@@ -158,6 +174,8 @@
         "method": "将命题分成可观察的环节，为每一步找直接证据，标记代理指标、采样及观测盲区。",
         "check": {
           "id": "observation-gap",
+          "requires": "待判断的具体结果、现有记录和记录产生的位置。没有终态证据也能界定观测边界。",
+          "cues": ["观测盲区", "日志能说明", "日志是否足以", "采集盲区", "接收不等于", "evidence gaps", "observability gaps", "what do the logs prove", "blind spots in logging", "日志…证明", "有日志…算成功", "logs…prove"],
           "question": "现有记录直接证明的是接收、处理、持久化还是最终效果？",
           "evidence": "给出命题与证据的逐项对应表，标出采集点、关联键、缺失环节和可证明的最远一步。",
           "challenge": "构造两条能产生相同日志却有不同最终结果的路径。若无法排除其中一条，指出最小补充证据。",
@@ -179,6 +197,8 @@
         "method": "使新旧实现从同一起点处理相同输入，将输出规范到同一语义后逐步比较。",
         "check": {
           "id": "differential-replay",
+          "requires": "可比较的新旧版本、相同起点和输入序列，以及各步可观察的输出或副作用。",
+          "cues": ["差分回放", "差分测试", "新旧版对比", "新旧实现", "迁移前后", "差异回放", "differential replay", "differential testing", "old and new implementations", "compare both versions", "新老版本…一致", "旧版…新版", "replay…both versions"],
           "question": "新旧实现对外表现相同的情况下，内部状态或副作用会不会逐步偏离？",
           "evidence": "给出输入序列、规范化规则、首个分歧位置、可观察差异和最小复现。",
           "challenge": "比较中间状态、异常与重试路径。检查差异是否被排序、截断或宽松容差掩盖。",
@@ -200,6 +220,8 @@
         "method": "把稳态和改变状态的瞬间分开观察，每次只改变一个输入，沿信号的传递路径追踪响应。",
         "check": {
           "id": "edge-trigger",
+          "requires": "变化前后和保持阶段的输入、对应响应或可隔离重放的逻辑。",
+          "cues": ["重复触发", "边沿触发", "反复触发", "去抖", "防抖", "状态变化触发", "edge triggered", "debounce", "debouncing", "fires twice", "repeated triggers"],
           "question": "响应由状态变化触发，还是只要维持某个状态就会反复触发？",
           "evidence": "列出切换前、切换时、保持期间和反向切换后的输入、响应次数及时间差。",
           "challenge": "连续写入相同值，再真正切换一次，检查轮询、去抖和遗漏短暂信号是否造成相同表象。",
@@ -221,6 +243,8 @@
         "method": "把罕见但影响大的样本从平均值中分离，沿其完整路径比较正常对照。",
         "check": {
           "id": "tail-cases",
+          "requires": "可按单次请求或事件筛选的明细、样本范围和影响指标。",
+          "cues": ["尾延迟", "长尾", "慢请求", "最慢的请求", "p95", "p99", "tail latency", "slow requests", "99th percentile", "outliers", "最慢…请求", "slowest…requests"],
           "question": "哪些少数高影响记录会改变从平均值或总体成功率得到的判断？",
           "evidence": "给出样本总数、筛选阈值、尾部数量、影响大小，以及一组尾部与正常记录的逐步对照。",
           "challenge": "检查采样是否遗漏最慢或失败的记录，并在相同条件下换一个阈值，确认结论是否稳健。",
@@ -242,6 +266,8 @@
         "method": "把需求拆成可单独核对的乘除因子，为各因子列低、中、高值，逐步消去单位。",
         "check": {
           "id": "capacity-envelope",
+          "requires": "需求和容量的计量单位、约束条件，以及影响需求量的各因子取值范围。",
+          "cues": ["容量估算", "容量规划", "容量上限", "估算容量", "峰值容量", "能扛住", "扛得住", "撑得住", "能撑住", "量级估算", "capacity planning", "estimate capacity", "capacity estimate", "peak capacity", "峰值…扛得下", "容量…够不够", "能不能扛住", "handle…requests per second"],
           "question": "在合理的输入范围内，需求是否可能超过容量或预算？",
           "evidence": "列出因子、单位、取值来源、上下界和最敏感的一个假设，区分估算与实测。",
           "challenge": "把最敏感的因子取到合理极端，比较峰值与均值。若结论翻转，提出最值得实测的量。",
@@ -263,6 +289,8 @@
         "method": "只按规范允许的方式变换输入，明确预期不变或同步改变的输出，再比较成对结果。",
         "check": {
           "id": "symmetry-pair",
+          "requires": "业务允许的输入变换、预期不变量和可对照的两组结果。",
+          "cues": ["对称性", "交换顺序", "交换输入", "对调顺序", "变形测试", "不变量", "metamorphic testing", "swap the inputs", "permutation invariance", "symmetry check"],
           "question": "交换顺序、方向或对等角色后，哪些关系按约定应该保持不变？",
           "evidence": "交付原始输入、变换输入、预期关系、实际差异和适用前提组成的成对样例。",
           "challenge": "先排除权限、优先级或单位造成的合法不对称，再给出仍能破坏预期关系的最短输入。",
@@ -284,6 +312,8 @@
         "method": "建立无变化对照，交替安排基准组和实验组，分别估计自然波动、预热及测量开销。",
         "check": {
           "id": "noise-floor",
+          "requires": "同等条件下基线与改动的重复读数、运行顺序和对照波动。",
+          "cues": ["测量噪声", "测量波动", "基准测试", "真的变快", "真变快", "真的更快", "性能提升是否", "基准波动", "benchmark noise", "benchmark variance", "really faster", "actually faster", "real speedup", "真快了", "真的快了", "提速…真的吗", "快了…噪声", "faster…noise"],
           "question": "所称改善是否大于重复测量本身的波动与开销？",
           "evidence": "列出空对照波动、分组原始读数、运行次序、成对差值和不能分辨的最小变化。",
           "challenge": "交换测试顺序或移除额外测量开销再比较。如果差值跟着顺序走，不能归功于改动。",
@@ -305,6 +335,8 @@
         "method": "明确源与目标的坐标原点、方向、单位及精度，用已知锚点验证正向和逆向变换。",
         "check": {
           "id": "round-trip",
+          "requires": "两种表示、转换规则、允许损失的精度和至少一个独立已知值。",
+          "cues": ["往返转换", "往返校验", "正逆变换", "双向转换", "转回原值", "转回来", "坐标变换", "round trip", "inverse transform", "coordinate conversion"],
           "question": "同一对象经过两套表示之间的往返变换后，哪些属性必须保留？",
           "evidence": "写出映射关系、锚点、正逆结果、容许误差和发生信息损失的位置。",
           "challenge": "加入非零原点、负值或跨界值。用外部已知锚点检查两次相反的错误是否恰好抵消。",
@@ -326,6 +358,8 @@
         "method": "先列出每个字段的取值范围和编码约定，再用边界值对照逻辑值、传输表示和解码值。",
         "check": {
           "id": "encoding-boundaries",
+          "requires": "字段取值约定、编码表示及解码后的实际值或可核对的转换实现。",
+          "cues": ["编码边界", "编码冲突", "反序列化", "序列化", "解码丢失", "前导零", "字符编码", "serialization", "deserialization", "encoding collisions", "leading zeros", "encoding boundaries", "解码…丢", "encode…decode"],
           "question": "哪些不同的输入会在编码、传输或解码时被错误地合并？",
           "evidence": "提供原值、编码表示、还原值的对照表，标记字宽、符号位、前导零和缺省值的处理。",
           "challenge": "比较零、缺失、最大值与刚越界值，找出无法逆转的碰撞，并核对规范是否允许这种归一化。",
@@ -347,6 +381,9 @@
         "method": "将入口、处理节点和目标抽成有向图，记录每条边的成立条件，检查是否存在可行路径。",
         "check": {
           "id": "path-witness",
+          "requires": "入口、目标、连接关系和每个连接成立的必要条件。",
+          "cues": ["依赖链", "依赖图", "依赖关系", "路径可达", "路径中断", "不可达", "调用路径", "能否到达", "dependency graph", "dependency chain", "reachability", "execution path"],
+          "artifacts": ["依赖图", "依赖链", "dependency graph", "dependency chain"],
           "question": "每个必要目标都能从给定入口抵达吗，哪些连接或条件会让路径中断？",
           "evidence": "交付节点与带条件的边表，并给出一条可行路径，或一个不可达目标及阻断它的边。",
           "challenge": "沿候选路径逐条核对条件能否同时满足。静态连通不能单独证明实际执行过。",
@@ -368,6 +405,8 @@
         "method": "按时间留出未参与估计的一段观测，先固定预测，再将误差与朴素基线比较。",
         "check": {
           "id": "holdout-forecast",
+          "requires": "按时间或其他约定顺序排列的样本、训练边界及未参与估计的实测区间。",
+          "cues": ["留出验证", "留出集", "留出时段", "样本外", "预测误差", "预测下周", "预测下月", "holdout", "out of sample", "forecast error", "forecast next"],
           "question": "用过去数据提出的解释，能否预测尚未用于建模的时段？",
           "evidence": "列出训练截止点、留出区间、预测、实测、残差和简单基线的误差。",
           "challenge": "排除未来信息泄漏，换一个时间窗口复核。对新时段表现更差时，不能只引用拟合误差。",
@@ -389,6 +428,8 @@
         "method": "写出每个区间的贡献和权重，按更细的边界重分组，再用相同口径重算总体量。",
         "check": {
           "id": "partition-check",
+          "requires": "分组边界、分子分母或权重，以及能按相同定义重算的明细。",
+          "cues": ["聚合口径", "分组统计", "加权平均", "按天汇总", "按小时汇总", "平均数的平均", "时间分桶", "报表汇总", "分桶边界", "weighted average", "average of averages", "time buckets", "daily aggregation", "按天…按月", "按月…按天", "分组…合计", "grouped…totals"],
           "question": "改变时间桶或分组粒度后，总体指标为什么变化，哪些量按定义应当不变？",
           "evidence": "给出各桶分子、分母、区间长度、空桶和合并结果，并列原始明细重算值。",
           "challenge": "拆分一个高权重区间并移动边界，检查平均数再平均、边界重复计入和缺失区间。",
@@ -410,6 +451,8 @@
         "method": "列出周期任务、共同占用的资源和触发偏移，对照同步启动与错峰启动时的重叠时段。",
         "check": {
           "id": "phase-overlap",
+          "requires": "触发时刻、持续时间、周期或偏移，以及各任务占用的同一资源。",
+          "cues": ["错峰", "并发峰值", "峰值并发", "调度冲突", "定时任务重叠", "同时触发", "任务撞车", "stagger jobs", "overlapping jobs", "peak concurrency", "schedule overlap", "定时任务…撞", "定时任务…挤", "jobs…at the same time"],
           "question": "平均负载相同的情况下，峰值是否来自多个周期任务同时触发？",
           "evidence": "给出重叠时间线、峰值并发、资源占用与错峰方案，标明哪些是观测、哪些是推算。",
           "challenge": "保持总工作量不变，移动一路的起始相位。若峰值仍在原时间出现，应另查外部触发源。",
@@ -431,6 +474,9 @@
         "method": "固定基线，每次改变一个条件，记录输入、预期、实测值和重复试验能否得到同一结果。",
         "check": {
           "id": "controlled-repeat",
+          "requires": "可复现的基线、一个能独立改变的条件和可比较的观察结果。",
+          "cues": ["复现实验", "复现率", "复现问题", "稳定复现", "复现这个", "回归测试", "回归用例", "单变量", "对照实验", "regression tests", "regression test", "table driven tests", "controlled experiment", "reproduce the bug", "reproduction rate", "补测试", "复现…问题", "reproduce…failure"],
+          "artifacts": ["回归用例", "回归测试", "regression test", "regression tests", "table driven tests"],
           "question": "只改变一个可疑条件，差异能否稳定重现？",
           "evidence": "写明基线、唯一改变的条件、各次读数和复现比例。",
           "challenge": "恢复原条件并检查差异是否消失。若同时改变了其他条件，限制归因范围。",
@@ -446,6 +492,8 @@
         "method": "量化实测值和基线的差异，逐项隔离可能来源，保留仍无法解释的异常。",
         "check": {
           "id": "isolate-delta",
+          "requires": "实际值、基线、可分组的明细，以及每项对差额的贡献口径。",
+          "cues": ["定位差额", "差异来源", "偏差来源", "定位偏差", "逐层排查", "拆解差异", "异常集中", "异常子集", "isolate the discrepancy", "isolate the difference", "break down the variance", "isolate the anomaly"],
           "question": "逐层分组后，偏差首先集中在哪个最小子集？",
           "evidence": "列出各子集对总偏差的贡献，单独列出剩余差额和无法归类的记录。",
           "challenge": "移除最可疑的一组重新计算，检查余下偏差是否仍然存在。",
@@ -467,6 +515,9 @@
         "method": "把关键对象和相互作用画成最小关系图，逐条核对每条连接所代表的过程。",
         "check": {
           "id": "interaction-map",
+          "requires": "参与方、可定位的交互记录或实现，以及要解释的最终结果。",
+          "cues": ["时序图", "交互图", "调用关系", "调用链路", "服务拓扑", "数据流图", "sequence diagram", "interaction diagram", "service interactions", "call graph", "data flow diagram", "谁调了谁", "谁调用了谁", "who calls whom"],
+          "artifacts": ["时序图", "交互图", "数据流图", "调用链路", "服务拓扑", "sequence diagram", "interaction diagram", "call graph", "data flow diagram"],
           "question": "结果依赖哪些实际发生的交互，哪条连接还只有假设？",
           "evidence": "给出最小交互图或边表，每条边注明触发条件、方向和可查依据。",
           "challenge": "沿一条超时或回退路径重画连接，检查正常路径是否漏掉了参与方。",
@@ -482,6 +533,9 @@
         "method": "从一个具体例子讲清机制，再指出例子省略了什么，以及在哪种条件下会失效。",
         "check": {
           "id": "worked-example",
+          "requires": "目标读者、要说明的规则及一个可以逐步核实的例子。",
+          "cues": ["使用说明", "调用说明", "快速入门", "入门教程", "接入文档", "补文档", "写文档", "用户指南", "最小示例", "新手指南", "给新手", "给新人", "给新用户", "解释术语", "给我讲讲", "讲给新人", "举个例子", "用例子解释", "getting started", "usage guide", "write documentation", "worked example", "usage example", "caller guide", "quickstart", "explain…to callers", "explain…to beginners", "explain…to a beginner", "给…写个教程", "写一份…文档", "写个…教程", "写…使用文档", "怎么接入", "上手指南", "first time user guide"],
+          "artifacts": ["快速入门", "入门教程", "使用说明", "调用说明", "用户指南", "上手指南", "usage guide", "quickstart", "caller guide", "worked example", "usage example"],
           "question": "一个首次使用的人能否只凭说明，预测下一步会看到什么？",
           "evidence": "写出可照做的最小输入、每一步可观察的结果和简化掉的条件。",
           "challenge": "换掉一个前提，给出该解释失效的最小例子，并修正容易误解的表述。",
@@ -497,6 +551,8 @@
         "method": "把各方的估计与原始观测并列，核对样本量、口径和不确定性，标出证据不足的结论。",
         "check": {
           "id": "risk-audit",
+          "requires": "待验证的承诺、原始事件计数、统计分母和覆盖窗口。",
+          "cues": ["故障率", "可靠性评估", "故障口径", "可用性承诺", "成功率口径", "可靠性承诺", "failure rate", "reliability claims", "reliability audit", "uptime guarantee"],
           "question": "承诺的可靠性和实际故障记录使用相同的事件定义、分母与窗口吗？",
           "evidence": "并列估计值与实测值，标出统计单位、漏报、近失事件和证据出处。",
           "challenge": "用另一种合理口径复算。零次失败只说明样本中未观测到，不能直接证明零风险。",
@@ -518,6 +574,9 @@
         "method": "列出状态、输入和转移条件，逐步追踪一个正常样例和一个边界样例，标出不成立的转移。",
         "check": {
           "id": "state-trace",
+          "requires": "同一操作的关联标识、按次序的事件和可检查的状态或副作用。",
+          "cues": ["幂等", "重复回调", "重复执行", "重试逻辑", "重试…副作用", "重试…发两份", "回调乱序", "重试…多发", "retried request", "追踪重试", "重试路径", "重试状态", "状态轨迹", "乱序到达", "处理两次", "重试后", "idempotent", "idempotency", "retry logic", "retry trace", "duplicate callbacks", "state trace", "out of order events", "多执行了一次", "同一个请求…执行两次", "重试…多扣", "重试…扣两次", "重试…执行两次", "重放…副作用", "retry…twice", "charged twice after retrying"],
+          "artifacts": ["状态轨迹", "重试路径", "state trace", "retry trace"],
           "question": "同一输入重放、延迟或乱序到达时，哪一步可能再次产生副作用？",
           "evidence": "一条按对象标识串起的状态轨迹，逐步列出事件、前后状态和副作用次数。",
           "challenge": "试着让两次重放得到相同终态却产生不同次数的副作用。只有终态快照时，说明缺哪一步的证据。",
@@ -533,11 +592,106 @@
         "method": "先规定观察者能获得什么输入和输出，再给出可复核的判断标准，说明这一测试无法证明什么。",
         "check": {
           "id": "blind-comparison",
+          "requires": "调用者可见的输入与输出、可比较对象和预先约定的判别标准。",
+          "cues": ["黑盒对比", "黑盒比较", "黑盒验证", "盲测", "外部行为一致", "外部行为等价", "调用者能否区分", "black box comparison", "blind comparison", "observable behavior", "distinguish the implementations"],
           "question": "只看调用者能观测的输出，能分辨两种实现吗？",
           "evidence": "同一组输入下的盲测对照，写明判别规则、结果和未覆盖行为。",
           "challenge": "加入一个能区分实现的异常输入，检查判别规则是否偷用了内部信息。",
           "limit": "在给定输入下无法区分，不代表内部副作用或边界行为等价。",
           "complement": "differential-replay"
+        }
+      }
+    ]
+  },
+  "snow": {
+    "name": "John Snow",
+    "personality": "先找在相近条件下经历不同变化的对象，再追问分组依据和没被观察到的人。",
+    "work": [
+      {
+        "field": "流行病学与自然实验",
+        "achievement": "1854 年伦敦霍乱流行期间，斯诺在两家供水公司服务范围交错的街区追查住户的供水来源，比较不同供水人群的死亡情况。",
+        "source": "https://epi-snow.ph.ucla.edu/Stream1_introduction_d13.html",
+        "tags": ["causal-inference", "rollout-analysis", "cohort-analysis", "cohort-contrast"],
+        "method": "按实际是否受到改动影响划分同期可比对象。核对各组变化前的基线和入组规则，再比较两组各自的前后变化。",
+        "check": {
+          "id": "cohort-contrast",
+          "requires": "受影响组和可比对照组的入组依据，以及同一时间窗内前后的样本量和指标。",
+          "cues": ["灰度…效果", "灰度…带来", "同期对照", "选择偏差", "选择偏倚", "分组偏差", "同期比较", "灰度…收益", "selection bias", "exposed and unexposed", "rollout…cause", "cohorts…before and after", "difference in differences", "对照组…涨", "对照组…下降", "对照组…变化", "对照组…差异", "比较…对照组", "对照组…也", "比较…处理组", "实际曝光…人群", "两组…趋势", "灰度…归因", "发布…归因", "实验组…对照组", "干预前后", "control group…change", "also…control group", "compare…control group", "treatment group…before", "canary…impact"],
+          "question": "没有受到改动影响的可比对象，是否也在同一时间出现了类似变化？",
+          "evidence": "列出分组依据、各组前后的样本量和指标、各自变化与变化之差，说明哪些对象不能比较。",
+          "challenge": "把观察窗口移到改动前做一次同样比较。若当时已有差异趋势，或两组同时受到其他干预，重新评估归因。",
+          "limit": "缺少可比对照、基线趋势或实际分组依据时，只能报告关联。不能把观察性比较说成随机试验。",
+          "complement": "partition-check"
+        }
+      }
+    ]
+  },
+  "amdahl": {
+    "name": "Gene M. Amdahl",
+    "personality": "先找出绕不开的串行步骤，再估计把其余部分加速后整体能改善多少。",
+    "work": [
+      {
+        "field": "计算机体系结构与并行计算",
+        "achievement": "阿姆达尔在 1967 年讨论大规模计算能力时，指出必须顺序处理的工作限制了并行处理能带来的整体加速。",
+        "source": "https://www.cs.cmu.edu/~18742/papers/Amdahl1967.pdf",
+        "tags": ["parallel-computing", "performance", "speedup", "serial-bound"],
+        "method": "固定工作量，测出单工作者耗时中不能并行的比例 s。假设其余工作理想均分给 n 个同速工作者，以 1/(s+(1-s)/n) 估计理想加速上限，另计协调开销。",
+        "check": {
+          "id": "serial-bound",
+          "requires": "固定工作量、单工作者基线、串行耗时或其范围和目标并发度。",
+          "cues": ["串行占比", "串行部分", "串行瓶颈", "加速比", "并行化…上限", "加核…提速", "线程…几倍", "并发数…翻倍", "加机器…快", "parallel speedup", "maximum speedup", "speedup limit", "serial fraction", "serial bottleneck", "more threads…faster", "doubling…workers", "cannot run in parallel", "amdahl", "worker…倍", "worker…提速", "并行提速", "并行加速", "线程…压到", "并行化…几倍", "多核…提速", "parallelization limit", "cores…faster"],
+          "question": "即使可并行的部分能理想均分，剩余的串行时间是否已超过目标时长？",
+          "evidence": "给出相同工作量的基线、串行比例及依据、并发度、理想耗时下界和实测值。没有实测时明确只给条件估计。",
+          "challenge": "改变串行比例并计入协调成本，检查目标何时不可达。若实测突破上限，先复核工作量、缓存和算法是否相同。",
+          "limit": "结论依赖固定工作量和资源假设。任务总量随并发改变时，不能把吞吐增长当作单次耗时缩短。",
+          "complement": "scaling-curve"
+        }
+      }
+    ]
+  },
+  "hopper": {
+    "name": "Grace Murray Hopper",
+    "personality": "从人写下的操作意图出发，逐层核对机器实际接收到的指令。",
+    "work": [
+      {
+        "field": "自动程序设计与编译系统",
+        "achievement": "霍珀于 1952 年开发了 A-0 系统，后来与团队开发了使用英文词语表达数据处理操作的 FLOW-MATIC，并参与制定通用商业语言的工作。",
+        "source": "https://president.yale.edu/biography-grace-murray-hopper",
+        "tags": ["compilers", "code-generation", "configuration", "compatibility", "translation-trace"],
+        "method": "选择一条有明确预期的规则，在同一版本和环境下依次核对源声明、生成产物和运行时生效值，找出语义最早发生改变的步骤。",
+        "check": {
+          "id": "translation-trace",
+          "requires": "同一版本的源规则、转换产物及加载记录。只有部分材料时只能定位到对应层。",
+          "cues": ["配置…没生效", "配置…不生效", "配置…默认值", "配置…生效值", "构建产物…配置", "最终生效值", "effective configuration", "config…ignored", "config…not applied", "template…deployed", "generator…emit", "渲染…丢", "渲染…没了", "配置…被覆盖", "配置项…无效", "编译成…不同", "生成的配置…不一致", "编译结果…不一致", "source…generated code", "generated code…differs", "generated config…source", "setting…overridden", "compiled…different"],
+          "question": "从人写下的规则到机器实际执行的行为，哪一层第一次改变了它的含义？",
+          "evidence": "按版本列出声明位置、转换工具与参数、产物中的对应值、实际加载来源和可观测行为。缺少的层次要留空并说明。",
+          "challenge": "用一个能区分未设置和显式设置的值作对照，同时排查旧产物、环境覆盖和加载顺序是否能解释相同现象。",
+          "limit": "看见生成产物只能确认转换结果。没有加载证据时，不能据此断言正在运行的进程采用了它。",
+          "complement": "blind-comparison"
+        }
+      }
+    ]
+  },
+  "zeller": {
+    "name": "Andreas Zeller",
+    "personality": "每次删减复现条件前都先固定失败判据，追问留下的每一步是否必要。",
+    "work": [
+      {
+        "field": "软件工程与自动化调试",
+        "achievement": "泽勒与 Ralf Hildebrandt 在 2002 年的论文中阐述了如何用 Delta Debugging 简化可触发故障的输入，并隔离成功与失败用例之间的关键差异。",
+        "source": "https://doi.org/10.1109/32.988498",
+        "tags": ["delta-debugging", "test-reduction", "debugging", "reproduction", "failure-reduction"],
+        "method": "先固定原始故障特征和可重放基线。在许可的隔离环境中分组删减输入或操作，保留仍触发同一故障的子集。将不同错误、无效输入和不稳定结果标成无法判定。",
+        "check": {
+          "id": "failure-reduction",
+          "requires": "能区分原错误和其他错误的判据、原始输入，以及可安全重放的环境或已有删减记录。",
+          "cues": ["最小复现", "缩减用例", "最小失败", "最小输入集", "精简…复现", "复现步骤…最少", "最小步骤", "最小触发", "删掉…无关…输入", "保留…报错…减少", "最小…改动集", "delta debugging", "minimal reproducer", "minimal failing", "minimize…failing", "shrink…input", "reduce…steps to reproduce", "remove…still trigger", "smallest set of changes", "删…仍能复现", "缩减…输入", "精简…用例", "触发…最小集合", "最小化…用例", "minimise…failing"],
+          "artifacts": ["最小复现", "最小步骤", "minimal reproducer"],
+          "question": "保持同一种故障的前提下，还能去掉哪些输入、操作或改动？",
+          "evidence": "给出原始故障判据、精简前后用例、每次关键删减的结果和最后仍无法确认的步骤。",
+          "challenge": "逐一删除保留的单个元素，核实原故障是否消失。另查精简后是否只剩一种无关错误。",
+          "limit": "单项都不能再删不代表全局最短。故障不稳定或无法安全重放时，只给出待验证的缩减方案。",
+          "complement": "controlled-repeat"
         }
       }
     ]

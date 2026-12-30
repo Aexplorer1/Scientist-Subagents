@@ -26,8 +26,17 @@ def plan(**updates):
     return plan_dispatch.plan_wave({**EXAMPLE, **updates}, PROFILES)
 
 
+def resume(wave, **updates):
+    return plan(reserved=wave["reserved"], review_state=wave["review_state"], **updates)
+
+
 def finding(verdict, **kwargs):
     return {"verdict": verdict, "evidence": "fixture row 1", "challenge": "checked boundary", **kwargs}
+
+
+def reviewed(wave, key, verdict):
+    receipt = wave["review_state"]["checks"][key]
+    return finding(verdict, worker=receipt["worker"], attempt=receipt["attempt"])
 
 
 def run_cli(*args, data=None):
@@ -93,6 +102,9 @@ class ProfileMethodTests(unittest.TestCase):
 
     def test_regular_dispatch_only_injects_the_chosen_method_within_scope(self):
         ordinary = json.loads((ROOT / "references/example-plan.json").read_text(encoding="utf-8"))
+        # Test the catalog defaults independently of the example's tailored instructions.
+        for task in ordinary["tasks"]:
+            task.pop("focus", None)
         # Give the untagged fallback a seat even when an exact match is queued.
         ordinary["free_slots"] = 3
         ordinary["tasks"][0]["specialty"] = "paired-records"
@@ -131,6 +143,7 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(result["action"], "dispatch")
         self.assertEqual(result["assessment"]["status"], "pending")
         self.assertEqual(result["assessment"]["pending"], CHECKS)
+        self.assertEqual(result["assessment"]["warnings"], [])
         self.assertEqual(
             result["reserved"],
             {"newton": "paired-records", "turing": "state-trace", "heisenberg": "observation-gap"},
@@ -151,9 +164,9 @@ class InvestigationTests(unittest.TestCase):
         request = dict(EXAMPLE["investigation"], fork_turns="none")
         first = plan(investigation=request, free_slots=1)
         self.assertEqual(first["assignments"][0]["spawn_agent"]["fork_turns"], "none")
-        second = plan(
+        second = resume(
+            first,
             investigation=request,
-            reserved=first["reserved"],
             verified={CHECKS[0]: finding("refutes", worker="newton", evidence="prior evidence")},
         )
         self.assertEqual(second["assessment"]["status"], "pending")
@@ -183,7 +196,7 @@ class InvestigationTests(unittest.TestCase):
             job = first["assignments"][0]
             self.assertEqual(job["id"], "paired-records")
             self.assertNotIn(job["spawn_agent"]["task_name"], {"turing", "heisenberg", "newton"})
-            second = plan(reserved=first["reserved"], verified={"paired-records": finding("refutes")})
+            second = resume(first, verified={"paired-records": reviewed(first, "paired-records", "refutes")})
             self.assertEqual(second["reserved"]["turing"], "state-trace")
             self.assertEqual(second["reserved"]["heisenberg"], "observation-gap")
             # A soft preference must never deny an exact match or strand a free slot.
@@ -193,18 +206,20 @@ class InvestigationTests(unittest.TestCase):
                 self.assertEqual(result, ["turing"])
 
     def test_one_remaining_check_goes_to_primary_with_the_original_question(self):
-        result = plan(verified={key: finding("supports") for key in CHECKS[:2]})
+        first = plan(free_slots=2)
+        result = resume(first, verified={key: reviewed(first, key, "supports") for key in CHECKS[:2]})
         self.assertEqual(result["action"], "primary")
         self.assertEqual(result["primary"], CHECKS[2])
         self.assertIn(METHODS[CHECKS[2]]["question"], result["primary_check"]["objective"])
         self.assertEqual(result["assessment"]["status"], "pending")
 
     def test_no_voting_across_all_three_check_verdict_combinations(self):
+        first = plan()
         with mock.patch.object(pick_names, "assign_names") as draw:
             for votes in itertools.product(("supports", "refutes", "inconclusive"), repeat=3):
                 with self.subTest(votes=votes):
-                    verified = {key: finding(verdict) for key, verdict in zip(CHECKS, votes)}
-                    result = plan(verified=verified)
+                    verified = {key: reviewed(first, key, verdict) for key, verdict in zip(CHECKS, votes)}
+                    result = resume(first, verified=verified)
                     self.assertEqual(result["action"], "complete")
                     self.assertFalse(result["assignments"])
                     if "refutes" in votes:
@@ -218,7 +233,10 @@ class InvestigationTests(unittest.TestCase):
 
     def test_every_method_pair_survives_review_and_unavailable_specialists(self):
         for pair in itertools.combinations(METHODS, 2):
-            request = {"claim": "共同命题", "reads": [], "scope": "同一份材料", "checks": list(pair)}
+            request = {
+                "claim": "共同命题", "reads": [], "scope": "同一份材料", "checks": list(pair),
+                "evidence_version": "fixture-v1",
+            }
             for agents in ([], ["/root/" + METHODS[pair[0]]["codename"]]):
                 with self.subTest(pair=pair, agents=agents):
                     snapshot = {"investigation": request, "agents": agents, "free_slots": 2}
@@ -234,15 +252,15 @@ class InvestigationTests(unittest.TestCase):
                             "supports" if key == pair[0] else "refutes", worker=payload["task_name"]
                         )
                     self.assertEqual(len({record["worker"] for record in reports.values()}), 2)
-                    hold = plan(**snapshot, reserved=first["reserved"])
+                    hold = resume(first, **snapshot)
                     self.assertEqual(hold["action"], "review")
-                    final = plan(**snapshot, reserved=hold["reserved"], verified=reports)
+                    final = resume(hold, **snapshot, verified=reports)
                     self.assertEqual(final["action"], "complete")
                     self.assertEqual(final["assessment"]["status"], "conflict")
 
     def test_unreviewed_check_neither_restarts_nor_contributes_a_verdict(self):
         first = plan()
-        result = plan(reserved=first["reserved"], verified={key: finding("supports") for key in CHECKS[:2]})
+        result = resume(first, verified={key: reviewed(first, key, "supports") for key in CHECKS[:2]})
         self.assertEqual(result["action"], "review")
         self.assertEqual(result["awaiting_review"], {"observation-gap": "heisenberg"})
         self.assertIsNone(result["assessment"]["checks"][CHECKS[2]]["finding"])
@@ -278,21 +296,21 @@ class InvestigationTests(unittest.TestCase):
     def test_collision_keeps_attempted_names_but_recovers_an_unsent_specialist(self):
         first = plan()
         verified = {"paired-records": finding("refutes", worker="newton")}
-        failed = plan(reserved=first["reserved"], verified=verified, failed={"state-trace": "/root/turing"})
+        failed = resume(first, verified=verified, failed={"state-trace": "/root/turing"})
         self.assertEqual(failed["action"], "review")
         self.assertIsNone(failed["reserved"]["turing"])
-        retry = plan(reserved=failed["reserved"], verified=verified, unsent=["observation-gap"])
+        retry = resume(failed, verified=verified, unsent=["observation-gap"])
         self.assertEqual(retry["reserved"]["heisenberg"], "observation-gap")
         self.assertIsNone(retry["reserved"]["turing"])
         self.assertEqual({job["id"] for job in retry["assignments"]}, set(CHECKS[1:]))
         actual = next(n for n, key in retry["reserved"].items() if key == "state-trace")
         verified.update(
             {
-                "state-trace": finding("refutes", worker=actual),
+                "state-trace": finding("refutes", worker=actual, attempt=2),
                 "observation-gap": finding("refutes", worker="heisenberg"),
             }
         )
-        final = plan(reserved=retry["reserved"], verified=verified)
+        final = resume(retry, verified=verified)
         check = final["assessment"]["checks"]["state-trace"]
         self.assertEqual(check["method_origin"], "turing")
         self.assertEqual(check["finding"]["worker"], actual)
@@ -303,15 +321,15 @@ class InvestigationTests(unittest.TestCase):
         for kwargs in (
             {"running": {CHECKS[0]: "newton"}},
             {"failed": {CHECKS[0]: "newton"}},
-            {"verified": {CHECKS[0]: finding("refutes")}},
+            {"verified": {CHECKS[0]: reviewed(first, CHECKS[0], "refutes")}},
             {"agents": ["/root/newton"]},
             {"agents": [{"agent_name": "/root/newton", "agent_status": {"completed": "done"}}]},
             {"unsent": ["unknown"]},
             {"unsent": [CHECKS[0], CHECKS[0]]},
         ):
-            snapshot = {"reserved": first["reserved"], "unsent": [CHECKS[0]]}
+            snapshot = {"unsent": [CHECKS[0]]}
             with self.subTest(fields=kwargs), self.assertRaises(ValueError):
-                plan(**{**snapshot, **kwargs})
+                resume(first, **{**snapshot, **kwargs})
 
     def test_eight_slots_fill_then_refill_without_reusing_a_worker(self):
         checks = [
@@ -331,10 +349,10 @@ class InvestigationTests(unittest.TestCase):
         self.assertEqual(len(first["reserved"]), 8)
         self.assertEqual(first["deferred"], {checks[-1]: {"reason": "capacity"}})
         running = {k: f"/root/{n}" for n, k in first["reserved"].items()}
-        full = plan(investigation=request, running=running, reserved=first["reserved"], free_slots=0)
+        full = resume(first, investigation=request, running=running, free_slots=0)
         self.assertEqual(full["action"], "wait")
         running.pop(checks[0])
-        next_wave = plan(investigation=request, running=running, reserved=full["reserved"], free_slots=1)
+        next_wave = resume(full, investigation=request, running=running, free_slots=1)
         self.assertEqual(next_wave["awaiting_review"], {checks[0]: "galileo"})
         self.assertEqual([j["id"] for j in next_wave["assignments"]], [checks[-1]])
         self.assertNotIn(next_wave["assignments"][0]["spawn_agent"]["task_name"], first["reserved"])

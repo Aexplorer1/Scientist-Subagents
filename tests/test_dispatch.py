@@ -461,6 +461,18 @@ class PlannerCliTests(unittest.TestCase):
                 self.assertNotIn(b"confidential", result.stderr)
                 self.assertNotIn(b"Traceback", result.stderr)
 
+    def test_escaped_surrogates_cannot_break_utf8_output(self):
+        data = {"tasks": [task("a", objective="分析 🧪"), task("b")], "free_slots": 2, "agents": []}
+        valid = self.cli(ROOT, data=json.dumps(data).encode())
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        self.assertIn("分析 🧪", valid.stdout.decode("utf-8"))
+        data["tasks"][0]["objective"] = "confidential\ud800"
+        invalid = self.cli(ROOT, data=json.dumps(data).encode())
+        self.assertEqual(invalid.returncode, 2)
+        self.assertFalse(invalid.stdout)
+        self.assertNotIn(b"confidential", invalid.stderr)
+        self.assertNotIn(b"Traceback", invalid.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,38 +1,53 @@
 {
   "free_slots": 2,
   "agents": ["/root", "/root/tesla"],
-  "constraints": "Use only the existing retry contract. Do not change public interfaces.",
+  "constraints": "Stay within the existing retry contract and preserve public interfaces.",
   "tasks": [
     {
       "id": "engine",
       "role": "State machine engineer",
       "objective": "Make repeated completion events idempotent.",
-      "specialty": "state-machines",
       "reads": ["spec/retry.md", "src/retry.py"],
       "writes": ["src/retry.py"],
       "deliverable": "Implementation patch and the transitions affected.",
-      "verify": "Trace one success, a duplicate success and a late failure."
+      "verify": "Trace one success, a duplicate success and a late failure.",
+      "focus": {
+        "question": "Can two deliveries for one operation repeat a committed effect?",
+        "method": "Trace the same operation identifier through the existing completion handler and its replay.",
+        "evidence": "Show the before and after state and the effect count at each step.",
+        "challenge": "Contrast a duplicate delivery with a new operation carrying the same payload."
+      }
     },
     {
       "id": "cases",
       "role": "Regression test author",
       "objective": "Derive black-box cases from the published retry contract.",
-      "specialty": "testing",
       "reads": ["spec/retry.md"],
       "writes": ["tests/test_retry.py"],
       "constraints": "Do not read or execute the changing implementation.",
       "deliverable": "Table-driven tests with explicit expected states.",
-      "verify": "Map each assertion to a contract clause and check test syntax."
+      "verify": "Map each assertion to a contract clause and check test syntax.",
+      "focus": {
+        "question": "Which externally visible effect can repeat even if the final state does not change?",
+        "method": "Derive expected states and effect counts only from the published contract. Leave execution against the implementation to integration.",
+        "evidence": "Pair a single completion with its replay and state the expected effect count for each.",
+        "challenge": "Check whether an implementation that repeats the effect but returns the same status would pass."
+      }
     },
     {
       "id": "guide",
       "role": "Technical writer",
       "objective": "Explain the retry contract to callers.",
-      "specialty": "documentation",
       "reads": ["spec/retry.md"],
       "writes": ["docs/retry.md"],
       "deliverable": "One example showing how callers handle duplicate events.",
-      "verify": "Check every state name against the contract."
+      "verify": "Check every state name against the contract.",
+      "focus": {
+        "question": "After an acknowledgement is lost, what should the caller reuse and what can it safely conclude?",
+        "method": "Work through one request and its replay using only the published caller contract.",
+        "evidence": "Show the request identity, expected response and caller action at both steps.",
+        "challenge": "Contrast a retry with a genuinely new operation. Flag any behavior the contract leaves unspecified."
+      }
     },
     {
       "id": "integration",

@@ -1,0 +1,46 @@
+{
+  "agents": [],
+  "free_slots": 2,
+  "constraints": "只读随包虚构样例。引用 seq，区分可观察事实和推断，不改文件或访问外部系统。",
+  "investigation": {
+    "claim": "每个已接收事件都报告完成，并且每个事件恰好入账一次。",
+    "reads": ["references/example-events.csv"],
+    "scope": "记录按 seq 排序，覆盖完整的已结束批次。按 event_id 关联，重试沿用原标识。accepted 表示接收，completed 表示报告完成。每个不同的 ledger_commit.entry_id 代表一笔实际入账。",
+    "evidence_version": "synthetic-events-v1",
+    "criteria": [
+      {
+        "id": "completion",
+        "claim": "每个 accepted 事件在接收之后至少有一条对应的 completed 记录。",
+        "checks": ["observation-gap", "allowed-transitions"]
+      },
+      {
+        "id": "posting",
+        "claim": "每个 accepted 事件恰好对应一个不同的 ledger_commit.entry_id。",
+        "checks": ["paired-records", "state-trace"]
+      }
+    ],
+    "focus": {
+      "observation-gap": {
+        "question": "每个接收标识都能找到后续的完成报告吗？",
+        "method": "从接收记录出发，逐标识找到时间在后的完成报告。",
+        "evidence": "列出每个标识的接收和完成行号，单列缺失。",
+        "challenge": "排除其他事件或接收之前的完成记录。"
+      },
+      "allowed-transitions": {
+        "question": "从完成报告回查，能否找到同一标识更早的接收记录并覆盖所有接收事件？",
+        "method": "按顺序维护已接收但尚未完成的标识集合。只在看到相应完成报告时移除。",
+        "evidence": "给出每步集合变化和最终残留标识。",
+        "challenge": "检验重试是否被误算成新事件。"
+      },
+      "paired-records": {
+        "question": "按事件统计的不同入账编号数是否都等于一？",
+        "evidence": "逐事件列出去重后的入账编号和差额，包含没有入账的事件。"
+      },
+      "state-trace": {
+        "question": "将每次尝试按顺序串起来，累计的不同入账数是多少？",
+        "evidence": "给出每个事件各次尝试的累计入账数和首次偏离的位置。",
+        "challenge": "核对重试是否引用先前的入账编号。不能只凭终态推断次数。"
+      }
+    }
+  }
+}

@@ -36,7 +36,7 @@ class NameTests(unittest.TestCase):
             "newton", "einstein", "maxwell", "galileo", "planck", "bohr", "dirac",
             "heisenberg", "schrodinger", "faraday", "rutherford", "fermi", "feynman",
             "yang", "cavendish", "lorentz", "curie", "leibniz", "euler", "gauss",
-            "riemann", "tesla", "turing",
+            "riemann", "tesla", "turing", "snow", "amdahl", "hopper", "zeller",
         )
         self.assertCountEqual(pick_names.NAMES, approved)
         for name in pick_names.NAMES:

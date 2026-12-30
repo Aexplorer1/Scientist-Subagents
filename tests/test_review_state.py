@@ -260,7 +260,120 @@ class ReviewStateTests(unittest.TestCase):
         )
 
 
+class EvidenceReferenceTests(unittest.TestCase):
+    def test_paraphrases_of_the_same_observations_trigger_a_targeted_check(self):
+        s = snapshot()
+        reports = {
+            A: report("newton", evidence="One distinct posting for a.", evidence_refs=["event:a", "entry:1"]),
+            B: report("turing", evidence="The replay stopped after the existing commit.", evidence_refs=["entry:1", "event:a"]),
+        }
+        result = plan(carry(s, plan(s), verified=reports))
+        assessment = result["assessment"]
+        self.assertEqual(assessment["status"], "supported_in_scope")
+        self.assertEqual(assessment["distinct_evidence_texts"], 2)
+        self.assertEqual(assessment["evidence_map"]["distinct_refs"], 2)
+        self.assertEqual(assessment["evidence_map"]["shared"], {"entry:1": [A, B], "event:a": [A, B]})
+        self.assertEqual([w["code"] for w in assessment["warnings"]], ["same_evidence_refs"])
+        self.assertEqual({c["worker"] for c in assessment["cross_review"]}, {"newton", "turing"})
+        for step in assessment["cross_review"]:
+            self.assertEqual(step["shared_refs"], ["entry:1", "event:a"])
+            self.assertEqual(step["reason"], "same_evidence_refs")
+        self.assertFalse(result["assignments"])
+
+    def test_partial_overlap_and_missing_provenance_do_not_mean_identical_evidence(self):
+        s = snapshot(A, B, C)
+        reports = {
+            A: report("newton", evidence="different IDs", evidence_refs=["source:1", "source:2"]),
+            B: report("turing", evidence="replayed twice", evidence_refs=["source:2", "trace:3"]),
+            C: report("heisenberg", evidence="no end-to-end confirmation"),
+        }
+        result = plan(carry(s, plan(s), verified=reports))["assessment"]
+        self.assertEqual(result["evidence_map"], {"distinct_refs": 3, "shared": {"source:2": [A, B]}, "untracked": [C]})
+        self.assertEqual(result["warnings"], [])
+        self.assertEqual(result["cross_review"], [])
+
+    def test_same_words_on_different_rows_remain_a_text_warning(self):
+        s = snapshot()
+        reports = {A: report("newton", evidence_refs=["row:A"]), B: report("turing", evidence_refs=["row:a"])}
+        assessment = plan(carry(s, plan(s), verified=reports))["assessment"]
+        self.assertEqual(assessment["evidence_map"]["shared"], {})
+        self.assertEqual([w["code"] for w in assessment["warnings"]], ["duplicate_evidence"])
+        self.assertNotIn("shared_refs", assessment["cross_review"][0])
+
+    def test_prioritize_conflict_on_shared_observation_after_all_results(self):
+        s = snapshot(A, B, C)
+        reports = {
+            A: report("newton", verdict="refutes", evidence="two commits", evidence_refs=["ledger:5"]),
+            B: report("turing", evidence="one execution", evidence_refs=["trace:1"]),
+        }
+        state = carry(s, plan(s), verified=reports)
+        partial = plan(state)
+        self.assertEqual(partial["assessment"]["cross_review"], [])
+        reports[C] = report("heisenberg", evidence="one visible commit", evidence_refs=["ledger:5", "ledger:6"])
+        final = plan(carry(s, partial, verified=reports))["assessment"]
+        self.assertEqual(final["status"], "conflict")
+        self.assertEqual([step["check"] for step in final["cross_review"]], [A, C])
+        self.assertEqual(final["cross_review"][0]["shared_refs"], ["ledger:5"])
+
+    def test_references_travel_with_verified_report_and_never_leak_into_a_new_assignment(self):
+        s = dict(snapshot(A, B, C), free_slots=2)
+        first = plan(s)
+        current = carry(s, first, verified={A: report("newton", evidence_refs=["private-observation"])},
+                        running={B: "/root/turing"}, free_slots=1)
+        next_wave = plan(current)
+        self.assertEqual(next_wave["assignments"][0]["id"], C)
+        self.assertNotIn("private-observation", json.dumps(next_wave["assignments"]))
+        changed = carry(current, next_wave, verified={A: report("newton", evidence_refs=["alternative"])})
+        with self.assertRaisesRegex(ValueError, "verified report changed"):
+            plan(changed)
+
+    def test_each_side_has_its_own_countercheck_without_copied_reports(self):
+        s = snapshot()
+        first = plan(s)
+        for reason, extra in (
+            ("conflict", {"verdict": "refutes"}),
+            ("same_evidence_refs", {"evidence": "other words", "evidence_refs": ["row:2"]}),
+            ("duplicate_evidence", {}),
+        ):
+            with self.subTest(reason=reason):
+                base = {"evidence": "original report text", "evidence_refs": ["row:2"]}
+                reports = {A: report("newton", **base), B: report("turing", **{**base, **extra})}
+                if reason == "duplicate_evidence":
+                    del reports[A]["evidence_refs"]
+                    del reports[B]["evidence_refs"]
+                result = plan(carry(s, first, verified=reports))
+                steps = result["assessment"]["cross_review"]
+                self.assertEqual({s["reason"] for s in steps}, {reason})
+                self.assertEqual(len({s["question"] for s in steps}), 2)
+                self.assertEqual(len({s["countercheck"] for s in steps}), 2)
+                self.assertNotIn("original report text", json.dumps(steps))
+                self.assertEqual(result["assignments"], [])
+                if reason == "conflict":
+                    self.assertEqual([s["worker"] for s in steps], ["turing", "newton"])
+
+    def test_reject_malformed_refs_without_echo(self):
+        s = snapshot()
+        first = plan(s)
+        for refs in (None, [], "private", [" "], [1], [[]], ["a", "a"], ["private\nline"], ["a b"]):
+            with self.subTest(refs=refs), self.assertRaisesRegex(ValueError, "evidence_refs") as caught:
+                plan(carry(s, first, verified={A: report("newton", evidence_refs=refs)}))
+            self.assertNotIn("private", str(caught.exception))
+
+
 class ChecklistTests(unittest.TestCase):
+    def test_different_method_ids_can_be_narrowed_into_the_same_test(self):
+        s = snapshot()
+        brief = {
+            "question": "How many rows?", "method": "Count rows.", "evidence": "Row count.", "challenge": "Recount."
+        }
+        s["investigation"]["focus"] = {A: brief, B: brief}
+        first = plan(s)
+        self.assertEqual(first["assessment"]["warnings"], [{"code": "repeated_check_design", "checks": [A, B]}])
+        self.assertEqual(len(first["assignments"]), 2)
+        self.assertFalse(first["assessment"]["cross_review"])
+        s["investigation"]["focus"][B] = dict(brief, method="Follow each retry separately.")
+        self.assertFalse(plan(s)["assessment"]["warnings"])
+
     def test_all_shipped_checks_have_independent_complements_and_scope_limits(self):
         methods = pick_names.methods(PROFILES)
         for key, method in methods.items():
